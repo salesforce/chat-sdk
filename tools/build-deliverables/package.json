@@ -1,0 +1,23 @@
+{
+  "name": "@salesforce/chat-sdk-build-deliverables",
+  "version": "0.3.14",
+  "private": true,
+  "description": "Assembles per-package npm-ready tarball contents and example copies into a root-level dist/ deliverables folder.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "assemble": "tsx src/build.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "clean": "rm -rf dist",
+    "verify": "tsx src/verifyInstall.ts"
+  },
+  "devDependencies": {
+    "tar": "^7.5.4",
+    "tsx": "^4.19.2",
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.0"
+  }
+}

@@ -1,0 +1,23 @@
+{
+  "name": "@salesforce/chat-sdk-example-cli",
+  "version": "0.3.14",
+  "description": "Runnable terminal REPL demonstrating @salesforce/chat-sdk-core directly, with no React or Redux.",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "mock-server": "chat-sdk-mock-server",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@salesforce/chat-sdk-adapter-auth": "workspace:^",
+    "@salesforce/chat-sdk-core": "workspace:^"
+  },
+  "devDependencies": {
+    "@salesforce/chat-sdk-mock-server": "workspace:^",
+    "@types/node": "^24.0.0",
+    "tsx": "^4.19.2",
+    "typescript": "^5.6.0"
+  }
+}

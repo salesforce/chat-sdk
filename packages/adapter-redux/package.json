@@ -1,0 +1,62 @@
+{
+  "name": "@salesforce/chat-sdk-adapter-redux",
+  "version": "0.3.14",
+  "description": "Redux Toolkit-backed StateAdapter for Salesforce's public Enhanced Chat v2.0 (MIAW) messaging API.",
+  "license": "MIT",
+  "author": "Salesforce, Inc.",
+  "homepage": "https://github.com/salesforce/chat-sdk/tree/main/packages/adapter-redux#readme",
+  "bugs": {
+    "url": "https://github.com/salesforce/chat-sdk/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/salesforce/chat-sdk.git",
+    "directory": "packages/adapter-redux"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@reduxjs/toolkit": "^2.12.0",
+    "@salesforce/chat-sdk-core": "workspace:^",
+    "@salesforce/chat-sdk-types": "workspace:^"
+  },
+  "devDependencies": {
+    "tsup": "^8.3.0",
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

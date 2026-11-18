@@ -1,0 +1,63 @@
+{
+  "name": "@salesforce/chat-sdk-core",
+  "version": "0.3.14",
+  "description": "Transport-agnostic core SDK for Salesforce's public Enhanced Chat v2.0 (MIAW) messaging API: HTTP client, SSE transport, and event registry.",
+  "license": "MIT",
+  "author": "Salesforce, Inc.",
+  "homepage": "https://github.com/salesforce/chat-sdk/tree/main/packages/core#readme",
+  "bugs": {
+    "url": "https://github.com/salesforce/chat-sdk/issues"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/salesforce/chat-sdk.git",
+    "directory": "packages/core"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "docs"
+  ],
+  "sideEffects": false,
+  "scripts": {
+    "build": "tsup",
+    "dev": "tsup --watch",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:coverage": "vitest run --coverage",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@salesforce/chat-sdk-types": "workspace:^",
+    "eventsource": "4.1.1"
+  },
+  "devDependencies": {
+    "@salesforce/chat-sdk-mock-server": "workspace:^",
+    "tsup": "^8.3.0",
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.0"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

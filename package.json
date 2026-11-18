@@ -1,0 +1,47 @@
+{
+  "name": "@salesforce/chat-sdk-monorepo",
+  "version": "0.3.14",
+  "private": true,
+  "type": "module",
+  "packageManager": "yarn@4.18.0+sha512.fcb8716fe7cd0eece141ffc18b92193a9df9204c1ba83189c288835223fc0bbe64af473bab0d5e9927a7daeb5caf2bb07eb2787cc9338ca040ea125f2a1f2f7e",
+  "license": "MIT",
+  "workspaces": [
+    "packages/*",
+    "examples/*",
+    "e2e",
+    "tools/*"
+  ],
+  "scripts": {
+    "build": "yarn workspaces foreach --all --topological run build",
+    "build:deliverables": "yarn build && yarn workspace @salesforce/chat-sdk-build-deliverables run assemble",
+    "test": "yarn workspaces foreach --all run test",
+    "test:coverage": "yarn workspaces foreach --all run test:coverage",
+    "test:e2e": "yarn workspace @salesforce/chat-sdk-e2e run test:e2e",
+    "typecheck": "yarn workspaces foreach --all run typecheck",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "clean": "yarn workspaces foreach --all run clean",
+    "version:set": "node scripts/set-version.mjs",
+    "verify:install": "yarn build && yarn workspace @salesforce/chat-sdk-build-deliverables run verify"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.13.0",
+    "@types/node": "^24.0.0",
+    "@vitest/coverage-v8": "^2.1.0",
+    "eslint": "^9.13.0",
+    "eslint-config-prettier": "^9.1.0",
+    "prettier": "^3.3.0",
+    "tsup": "^8.3.0",
+    "typescript": "^5.6.0",
+    "typescript-eslint": "^8.10.0",
+    "vitest": "^2.1.0"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "volta": {
+    "node": "20.20.2",
+    "yarn": "4.18.0"
+  }
+}

@@ -1,0 +1,147 @@
+import type { AuthAdapter } from '@salesforce/chat-sdk-core';
+import { ApiError } from '@salesforce/chat-sdk-core';
+
+/** Subset of `fetch` used internally; mirrors the seam in `createRestAuthAdapter` so tests can inject a fake. */
+type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
+
+/** Default `capabilitiesVersion` sent to `/miaw/auth/accesstoken`, matching ECv2's `miawLibrary/constants.ts`. */
+export const DEFAULT_SESSION_CAPABILITIES_VERSION = '262';
+
+/** Default `clientName` query value, matching ECv2's `CLIENT_NAME.WEB_V2`. */
+export const DEFAULT_SESSION_CLIENT_NAME = 'Web_v2';
+
+/**
+ * Response envelope from `GET {myDomain}/miaw/auth/accesstoken`. Only `success` and
+ * `data.accessToken` are required; `data.lastEventId` seeds the first SSE connection when present.
+ */
+export interface SessionAuthAccessTokenResponse {
+  success: boolean;
+  data: {
+    accessToken: string;
+    lastEventId?: string;
+  };
+}
+
+export interface SessionAuthAdapterOptions {
+  /**
+   * Salesforce `myDomain` base URL, e.g. `https://example.my.salesforce.com`. Omit (or pass an empty
+   * string) when the adapter runs in an iframe served from the same origin as the domain, which is
+   * how the ESW/ECv2 embed is deployed; the request then goes to a relative path and rides on the
+   * session cookie. The exchange never happens cross-origin in the supported deployments.
+   */
+  myDomainUrl?: string;
+  /** `EmbeddedServiceConfig.DeveloperName` of the MIAW deployment; sent as `developerName`. */
+  developerName: string;
+  /** Defaults to {@link DEFAULT_SESSION_CAPABILITIES_VERSION}. */
+  capabilitiesVersion?: string;
+  /** Defaults to {@link DEFAULT_SESSION_CLIENT_NAME}. */
+  clientName?: string;
+  /**
+   * Optional bearer session token. When it resolves to a non-empty string it is sent as
+   * `Authorization: Bearer <token>`; when it resolves to `undefined` the request relies on the
+   * same-origin session cookie alone, which is the ECv2 iframe behavior.
+   */
+  getSessionToken?: () => Promise<string | undefined> | string | undefined;
+  /** Extra `RequestInit` merged into every request (e.g. `credentials`). `method` defaults to `GET`. */
+  fetchOptions?: RequestInit;
+  /** Override for `fetch`, e.g. for tests. Defaults to `globalThis.fetch`. */
+  fetchImpl?: FetchLike;
+  /** Invoked with the new token every time one is fetched. */
+  onTokenRefresh?: (token: string) => void;
+}
+
+function buildAccessTokenUrl(options: SessionAuthAdapterOptions): string {
+  const base = (options.myDomainUrl ?? '').replace(/\/+$/, '');
+  const query = new URLSearchParams({
+    developerName: options.developerName,
+    platformType: 'Web',
+    capabilitiesVersion: options.capabilitiesVersion ?? DEFAULT_SESSION_CAPABILITIES_VERSION,
+    clientName: options.clientName ?? DEFAULT_SESSION_CLIENT_NAME,
+  });
+  return `${base}/miaw/auth/accesstoken?${query.toString()}`;
+}
+
+async function fetchSessionAccessToken(
+  options: SessionAuthAdapterOptions,
+  fetchImpl: FetchLike,
+): Promise<SessionAuthAccessTokenResponse['data']> {
+  const url = buildAccessTokenUrl(options);
+  const method = options.fetchOptions?.method ?? 'GET';
+  const headers = new Headers(options.fetchOptions?.headers);
+  headers.set('Content-Type', 'application/json');
+  const sessionToken = await options.getSessionToken?.();
+  if (sessionToken) {
+    headers.set('Authorization', `Bearer ${sessionToken}`);
+  }
+  const response = await fetchImpl(url, {
+    credentials: 'same-origin',
+    ...options.fetchOptions,
+    method,
+    headers,
+  });
+  if (!response.ok) {
+    const text = await response.text().catch(() => null);
+    throw new ApiError({ status: response.status, endpoint: url, method, body: text });
+  }
+  const body = (await response.json()) as SessionAuthAccessTokenResponse;
+  if (!body?.success || !body?.data?.accessToken) {
+    throw new Error(
+      'createSessionAuthAdapter: invalid response from /miaw/auth/accesstoken (missing success or data.accessToken).',
+    );
+  }
+  return body.data;
+}
+
+/**
+ * `AuthAdapter` for the ECv2 `/miaw/auth/accesstoken` session exchange. The exchange is a plain
+ * `GET` with the session cookie (plus an optional bearer token) and returns a `{ success, data }`
+ * envelope; this adapter unwraps it into the token and `lastEventId` the transport needs.
+ *
+ * Caching matches {@link createRestAuthAdapter}: the first `getAccessToken()` fetches, concurrent
+ * callers share the in-flight request, and later calls return the cached token until `revoke()`
+ * clears it. `continuation()` re-runs the exchange and replaces the cache, so a 401 recovery path
+ * can refresh the token without a host round-trip.
+ */
+export function createSessionAuthAdapter(options: SessionAuthAdapterOptions): AuthAdapter {
+  const fetchImpl = options.fetchImpl ?? ((url, init) => fetch(url, init));
+  let cachedToken: string | undefined;
+  let pendingFetch: Promise<string> | undefined;
+  let lastEventId: string | undefined;
+
+  function store(data: SessionAuthAccessTokenResponse['data']): string {
+    cachedToken = data.accessToken;
+    lastEventId = data.lastEventId;
+    options.onTokenRefresh?.(data.accessToken);
+    return data.accessToken;
+  }
+
+  async function getAccessToken(): Promise<string> {
+    if (cachedToken) {
+      return cachedToken;
+    }
+    if (!pendingFetch) {
+      pendingFetch = fetchSessionAccessToken(options, fetchImpl)
+        .then(store)
+        .finally(() => {
+          pendingFetch = undefined;
+        });
+    }
+    return pendingFetch;
+  }
+
+  async function continuation(): Promise<string> {
+    return store(await fetchSessionAccessToken(options, fetchImpl));
+  }
+
+  async function revoke(): Promise<void> {
+    cachedToken = undefined;
+    lastEventId = undefined;
+  }
+
+  return {
+    getAccessToken,
+    getLastEventId: () => lastEventId,
+    revoke,
+    continuation,
+  };
+}

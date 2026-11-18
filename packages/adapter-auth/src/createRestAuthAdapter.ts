@@ -1,0 +1,224 @@
+import type { AuthAdapter, Logger } from '@salesforce/chat-sdk-core';
+import { ApiError, NOOP_LOGGER } from '@salesforce/chat-sdk-core';
+import type { AccessTokenRequestContext } from '@salesforce/chat-sdk-types';
+import { clientContextForRequest } from './clientContextForRequest';
+
+/** Subset of `fetch` used internally; mirrors `core`'s `HttpClient`/`SseClient` seam so tests can
+ * inject a fake implementation without a real network stack. */
+type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
+
+/**
+ * Minimal contract this adapter expects the consumer's own backend to return from
+ * `tokenEndpoint`/`continuationEndpoint`. Deliberately not the Salesforce
+ * `AccessTokenResponse`/`ContinuationAccessTokenResponse` shape from `@salesforce/chat-sdk-types`
+ * — this endpoint belongs to the *consumer's* backend, not to Salesforce directly, so its exact
+ * response shape isn't dictated by the MIAW API reference. The consumer's backend is free to
+ * proxy/reshape the real Salesforce response (wrap it, add fields, strip `context`, etc.)
+ * however it likes; the only field this adapter reads is `accessToken`.
+ */
+export interface RestAuthAdapterResponse {
+  /** Bearer token to send as `Authorization: Bearer <token>`. */
+  accessToken: string;
+  /** Optional. When the backend passes through the access-token response's `lastEventId`, it
+   * seeds the first SSE connection (see `AuthAdapter.getLastEventId`). */
+  lastEventId?: string;
+}
+
+export interface RestAuthAdapterOptions {
+  /**
+   * URL on the consumer's own backend that mints/returns a fresh access token. Called with
+   * `POST` by default (see the function doc comment for why); override via
+   * `fetchOptions.method` if the backend expects `GET` instead.
+   */
+  tokenEndpoint: string;
+  /**
+   * URL on the consumer's own backend that exchanges the current token for a continuation
+   * token, mirroring `GET /authorization/continuation-access-token`. Optional — if omitted, the
+   * returned adapter has no `continuation` property at all (rather than one that always throws),
+   * so callers that check `authAdapter.continuation` truthiness (e.g. `SseClient`) see accurately
+   * whether this capability exists and fall back to `getAccessToken()` instead.
+   */
+  continuationEndpoint?: string;
+  /**
+   * URL on the consumer's own backend that revokes the current token. Optional — if omitted,
+   * `revoke()` still clears the locally cached token (so the next `getAccessToken()` re-fetches)
+   * but makes no network call, since there's nothing server-side this adapter can reach.
+   */
+  revokeEndpoint?: string;
+  /** Extra `RequestInit` merged into every request this adapter makes (e.g. `credentials:
+   * 'include'` for a cookie-authenticated backend, or custom headers). `method` and `headers`
+   * here are merged under this adapter's own defaults, so an explicit `method` still wins. */
+  fetchOptions?: RequestInit;
+  /** Override for `fetch`, e.g. for tests. Defaults to `globalThis.fetch`. */
+  fetchImpl?: FetchLike;
+  /**
+   * Customer `appName`, sent with the SDK's `clientName` and `clientVersion`. Those two are
+   * forced by the SDK. The request to `tokenEndpoint` carries
+   * `{ context: { clientName, clientVersion, appName } }`. `context` is not sent with `GET`/`HEAD`
+   * requests (they cannot carry a body), nor if `fetchOptions.body` is overridden (your own body
+   * wins). `continuationEndpoint` and `revokeEndpoint` never get it.
+   */
+  context?: Pick<AccessTokenRequestContext, 'appName'>;
+  /** Where a failure to build the `context` body is reported before that error is rethrown.
+   * Defaults to a no-op logger. */
+  logger?: Logger;
+  /** Invoked with the new token every time one is fetched (initial fetch or continuation). */
+  onTokenRefresh?: (token: string) => void;
+}
+
+async function postToBackend(
+  endpoint: string,
+  fetchOptions: RequestInit | undefined,
+  fetchImpl: FetchLike,
+): Promise<Response> {
+  const headers = new Headers(fetchOptions?.headers);
+  const method = fetchOptions?.method ?? 'POST';
+  return fetchImpl(endpoint, { ...fetchOptions, method, headers });
+}
+
+/**
+ * Adds the JSON `{ context }` body to the token request. A throw here is a caller error (for
+ * example a circular `context` or invalid headers). It is logged at `error`, then rethrown.
+ */
+function withClientContext(
+  fetchOptions: RequestInit | undefined,
+  context: AccessTokenRequestContext | undefined,
+  logger: Logger,
+): RequestInit | undefined {
+  try {
+    const method = (fetchOptions?.method ?? 'POST').toUpperCase();
+    if (method === 'GET' || method === 'HEAD') {
+      return fetchOptions;
+    }
+    // A body the caller set themselves wins; do not replace it.
+    if (fetchOptions?.body !== undefined && fetchOptions.body !== null) {
+      return fetchOptions;
+    }
+    const body = JSON.stringify({ context: clientContextForRequest(context) });
+    const headers = new Headers(fetchOptions?.headers);
+    if (!headers.has('Content-Type')) {
+      headers.set('Content-Type', 'application/json');
+    }
+    return { ...fetchOptions, headers, body };
+  } catch (error) {
+    logger.log({
+      level: 'error',
+      area: 'adapterAuth.restAdapter.clientContext',
+      message: 'Could not build the client context body',
+      error,
+    });
+    throw error;
+  }
+}
+
+async function fetchAccessToken(
+  endpoint: string,
+  fetchOptions: RequestInit | undefined,
+  fetchImpl: FetchLike,
+): Promise<RestAuthAdapterResponse> {
+  const response = await postToBackend(endpoint, fetchOptions, fetchImpl);
+  if (!response.ok) {
+    const text = await response.text().catch(() => null);
+    throw new ApiError({
+      status: response.status,
+      endpoint,
+      method: fetchOptions?.method ?? 'POST',
+      body: text,
+    });
+  }
+  // Consistent with core's `HttpClient.requestJson`: trust the response shape at compile time
+  // via a cast rather than validating it at runtime — this endpoint is the consumer's own
+  // backend, so there's no wire-protocol reference to validate against anyway.
+  const body = (await response.json()) as RestAuthAdapterResponse;
+  return body;
+}
+
+/**
+ * Production `AuthAdapter`: calls the *consumer's own backend* (never Salesforce directly) to
+ * obtain a bearer token. This exists because the authenticated-user flow
+ * (`generateAccessTokenForAuthenticatedUser`) requires a `customerIdentityToken` — a JWT signed
+ * by the consumer's own identity provider — and that signing must happen server-side; a browser
+ * can never safely hold the signing key. This adapter therefore treats `tokenEndpoint` as an
+ * opaque proxy: whatever it does server-side (mint a JWT, call Salesforce, cache, whatever) is
+ * not this adapter's concern, as long as it answers with {@link RestAuthAdapterResponse}.
+ *
+ * `POST` is used by default (rather than `GET`) because minting/exchanging a token is not an
+ * idempotent, cacheable read — the same reasoning Salesforce's own access-token endpoints use.
+ * Override via `fetchOptions.method` if a given backend prefers `GET`. Note that `context` is not
+ * passed with `GET`/`HEAD` (no body), so a `GET` backend gets no `clientName`/`clientVersion`.
+ *
+ * `getAccessToken()` fetches once, caches the result, and keeps returning the cached token on
+ * every subsequent call — per `AuthAdapter`'s doc comment ("may be called on every request"),
+ * re-fetching on every call would mean one network round-trip per REST call/SSE reconnect, which
+ * defeats the point of caching. There is no wire-level expiry signal in
+ * {@link RestAuthAdapterResponse} (the consumer's backend is free to add one, but this adapter
+ * doesn't assume it), so cache invalidation is on-demand rather than time-based: call `revoke()`
+ * (clears the cache locally, and hits `revokeEndpoint` if configured) or `continuation()` (if
+ * `continuationEndpoint` is configured) to force the next `getAccessToken()` to return a fresh
+ * token. This mirrors how `SseClient` already reacts to a `transport:error`-worthy auth failure —
+ * it prefers `continuation()` and falls back to a plain `getAccessToken()` otherwise.
+ */
+export function createRestAuthAdapter(options: RestAuthAdapterOptions): AuthAdapter {
+  const fetchImpl = options.fetchImpl ?? ((url, init) => fetch(url, init));
+  const logger = options.logger ?? NOOP_LOGGER;
+  let cachedToken: string | undefined;
+  let pendingFetch: Promise<string> | undefined;
+  let lastEventId: string | undefined;
+
+  async function getAccessToken(): Promise<string> {
+    if (cachedToken) {
+      return cachedToken;
+    }
+    if (!pendingFetch) {
+      const tokenFetchOptions = withClientContext(options.fetchOptions, options.context, logger);
+      pendingFetch = fetchAccessToken(options.tokenEndpoint, tokenFetchOptions, fetchImpl)
+        .then(({ accessToken, lastEventId: seed }) => {
+          cachedToken = accessToken;
+          lastEventId = seed;
+          options.onTokenRefresh?.(accessToken);
+          return accessToken;
+        })
+        .finally(() => {
+          pendingFetch = undefined;
+        });
+    }
+    return pendingFetch;
+  }
+
+  async function revoke(): Promise<void> {
+    cachedToken = undefined;
+    lastEventId = undefined;
+    if (!options.revokeEndpoint) {
+      return;
+    }
+    const response = await postToBackend(options.revokeEndpoint, options.fetchOptions, fetchImpl);
+    if (!response.ok) {
+      const text = await response.text().catch(() => null);
+      throw new ApiError({
+        status: response.status,
+        endpoint: options.revokeEndpoint,
+        method: options.fetchOptions?.method ?? 'POST',
+        body: text,
+      });
+    }
+  }
+
+  const adapter: AuthAdapter = { getAccessToken, getLastEventId: () => lastEventId, revoke };
+
+  if (options.continuationEndpoint) {
+    const continuationEndpoint = options.continuationEndpoint;
+    adapter.continuation = async () => {
+      const { accessToken, lastEventId: seed } = await fetchAccessToken(
+        continuationEndpoint,
+        options.fetchOptions,
+        fetchImpl,
+      );
+      cachedToken = accessToken;
+      lastEventId = seed;
+      options.onTokenRefresh?.(accessToken);
+      return accessToken;
+    };
+  }
+
+  return adapter;
+}

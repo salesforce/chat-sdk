@@ -367,9 +367,7 @@ event means) come from the separate opt-in package `@salesforce/chat-sdk-logging
 Core also logs its own decisions and outcomes: token refresh and replay (`httpClient.authRefresh`,
 `httpClient.authReplay`), automatic auth recovery, SSE opens and reconnects, fallback switches,
 conversation resume/claim/end (`lifecycle.*`), and held or timed-out sends (`sendGate`). Records carry
-ids and statuses, never message text or raw payloads. See
-[logging-ecv2-mapping.md](docs/logging-ecv2-mapping.md) for how these map to the Enhanced Chat v2
-web client's log points and what is intentionally not logged.
+ids and statuses, never message text or raw payloads.
 
 ## Send gate
 

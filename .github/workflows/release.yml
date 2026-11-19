@@ -1,0 +1,64 @@
+# Release pipeline. The file name and the environment name below are pinned by the npm Trusted
+# Publisher configuration. Do not rename `release.yml` or the `npm-publish` environment without
+# updating the trusted publisher on npmjs.com first.
+#
+# Flow: every push to main runs CI, then changesets/action. If changesets are pending, the action
+# opens or updates a "Version Packages" pull request. When that pull request merges, no changesets
+# are pending, so the action runs `scripts/publish.mjs`. That script publishes dist/packages/* with
+# npm provenance, using OIDC Trusted Publishing. There is no npm token anywhere.
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+  pull-requests: write
+  id-token: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  ci:
+    permissions:
+      contents: read
+    uses: ./.github/workflows/ci.yml
+
+  release:
+    needs: ci
+    runs-on: ubuntu-latest
+    environment: npm-publish
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # Full history and tags, so `changeset tag` and the version PR see prior releases.
+          fetch-depth: 0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '22'
+
+      - name: Enable Corepack
+        run: corepack enable
+
+      # Trusted Publishing (OIDC) needs npm >= 11.5.1. The npm bundled with Node 22 is older.
+      - name: Install npm >= 11.5.1
+        run: npm install --global npm@^11.5.1
+
+      - name: Install dependencies
+        run: yarn install --immutable
+
+      - name: Version PR or publish
+        uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
+        with:
+          version: yarn version-packages
+          publish: node scripts/publish.mjs
+          commit: 'chore: version packages'
+          title: 'chore: version packages'
+          # scripts/publish.mjs runs `changeset tag` and pushes the tags itself.
+          createGithubReleases: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

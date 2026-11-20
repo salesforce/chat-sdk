@@ -4,8 +4,13 @@
 #
 # Flow: every push to main runs CI, then changesets/action. If changesets are pending, the action
 # opens or updates a "Version Packages" pull request. When that pull request merges, no changesets
-# are pending, so the action runs `scripts/publish.mjs`. That script publishes dist/packages/* with
-# npm provenance, using OIDC Trusted Publishing. There is no npm token anywhere.
+# are pending, so the action runs `scripts/publish.mjs`. That script sends dist/packages/* to npm
+# with provenance, using OIDC Trusted Publishing. There is no npm token anywhere.
+#
+# Releases are STAGED (`--stage`, `npm stage publish`). A staged version is a draft: it is not
+# installable until a maintainer with npm publish access approves it with 2FA, with
+# `npm stage approve <stage-id>` or on npmjs.com ("Staged Packages" tab). No git tags are created
+# until then.
 name: Release
 
 on:
@@ -44,9 +49,10 @@ jobs:
       - name: Enable Corepack
         run: corepack enable
 
-      # Trusted Publishing (OIDC) needs npm >= 11.5.1. The npm bundled with Node 22 is older.
-      - name: Install npm >= 11.5.1
-        run: npm install --global npm@^11.5.1
+      # `npm stage` needs npm >= 11.15.0 and Node >= 22.14.0 (`22` resolves to the latest 22.x).
+      # The npm bundled with Node 22 is older.
+      - name: Install npm >= 11.15.0
+        run: npm install --global npm@^11.15.0
 
       - name: Install dependencies
         run: yarn install --immutable
@@ -55,10 +61,12 @@ jobs:
         uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
           version: yarn version-packages
-          publish: node scripts/publish.mjs
+          # Remove `--stage` once the team has npm access and the Trusted Publisher is set up
+          # for direct publishing.
+          publish: node scripts/publish.mjs --stage
           commit: 'chore: version packages'
           title: 'chore: version packages'
-          # scripts/publish.mjs runs `changeset tag` and pushes the tags itself.
+          # Without `--stage`, scripts/publish.mjs runs `changeset tag` and pushes the tags itself.
           createGithubReleases: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

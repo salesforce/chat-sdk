@@ -1,7 +1,14 @@
 #!/usr/bin/env node
 // Publishes every package in dist/packages to npm, then tags the release.
 //
-//   node scripts/publish.mjs [--dry-run] [--skip-build] [--tag <dist-tag>]
+//   node scripts/publish.mjs [--dry-run] [--skip-build] [--stage] [--tag <dist-tag>]
+//
+// --stage: send each package with `npm stage publish` instead of `npm publish`. A staged version
+// is a draft. It is not installable until a maintainer with publish access approves it with 2FA
+// (`npm stage approve <stage-id>`, or the "Staged Packages" tab on npmjs.com). Needs npm >= 11.15.0
+// and Node >= 22.14.0. In --stage mode this script does NOT run `changeset tag` and does NOT push
+// tags, because nothing is released until approval. If a package does not exist on npm yet, npm
+// publishes a public `0.0.0-stage` placeholder and holds the real version.
 //
 // Why not `changeset publish`: it runs `npm publish` on the raw workspace directories, which
 // leaves `workspace:^` ranges in the published manifests. This script publishes the directories
@@ -11,7 +18,9 @@
 // Auth: npm Trusted Publishing (OIDC). It needs npm CLI >= 11.5.1 and `id-token: write` on the
 // workflow job. This script never reads or writes an npm token. It refuses to run with one set.
 //
-// Safe to re-run: a package version that is already on npm is skipped.
+// Safe to re-run: a package version that is already on npm is skipped. A STAGED version does not
+// show up in `npm view` until it is approved, so a re-run in --stage mode tries to stage it again.
+// What npm does then (error, or a second stage entry) is unverified. Check `npm stage list` first.
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
@@ -24,12 +33,16 @@ const console = new Console(process.stdout, process.stderr);
 const rootDir = resolve(fileURLToPath(import.meta.url), '..', '..');
 const distDir = join(rootDir, 'dist');
 const MIN_NPM = [11, 5, 1];
+// `npm stage` exists from npm 11.15.0 and needs Node 22.14.0 or newer.
+const MIN_NPM_STAGE = [11, 15, 0];
+const MIN_NODE_STAGE = [22, 14, 0];
 // Always the public registry, whatever a developer's or runner's npmrc points at.
 const REGISTRY = 'https://registry.npmjs.org/';
 
 const args = process.argv.slice(2);
 const dryRun = args.includes('--dry-run');
 const skipBuild = args.includes('--skip-build');
+const stage = args.includes('--stage');
 const tagFlag = args.indexOf('--tag');
 const explicitTag = tagFlag === -1 ? undefined : args[tagFlag + 1];
 
@@ -144,9 +157,16 @@ function main() {
   }
 
   const npmVersion = parseVersion(run('npm', ['--version']));
-  if (!atLeast(npmVersion, MIN_NPM)) {
+  const minNpm = stage ? MIN_NPM_STAGE : MIN_NPM;
+  if (!atLeast(npmVersion, minNpm)) {
     throw new Error(
-      `npm ${npmVersion.join('.')} is too old. Trusted Publishing needs npm >= ${MIN_NPM.join('.')}.`,
+      `npm ${npmVersion.join('.')} is too old. ` +
+        `${stage ? 'Staged publishing' : 'Trusted Publishing'} needs npm >= ${minNpm.join('.')}.`,
+    );
+  }
+  if (stage && !atLeast(parseVersion(process.versions.node), MIN_NODE_STAGE)) {
+    throw new Error(
+      `Node ${process.versions.node} is too old. Staged publishing needs Node >= ${MIN_NODE_STAGE.join('.')}.`,
     );
   }
 
@@ -160,7 +180,7 @@ function main() {
   const distTag = resolveDistTag();
 
   console.log(
-    `${dryRun ? '[dry-run] ' : ''}Publishing ${packages.length} package(s)` +
+    `${dryRun ? '[dry-run] ' : ''}${stage ? 'Staging' : 'Publishing'} ${packages.length} package(s)` +
       `${distTag ? ` with dist-tag "${distTag}"` : ''}:`,
   );
 
@@ -172,17 +192,45 @@ function main() {
       continue;
     }
     // `--provenance` only works from a supported CI provider, so a local dry run omits it.
-    const publishArgs = ['publish', pkg.dir, '--access', 'public', '--registry', REGISTRY];
+    // `npm stage publish --help` (npm 11.15.0) lists --tag, --access, --dry-run, --otp and
+    // --provenance, so the same flags apply. Whether a staged version really carries provenance
+    // after approval is unverified: only a real run on GitHub can show it.
+    const publishArgs = [
+      ...(stage ? ['stage', 'publish'] : ['publish']),
+      pkg.dir,
+      '--access',
+      'public',
+      '--registry',
+      REGISTRY,
+    ];
     if (!dryRun) publishArgs.push('--provenance');
     if (distTag) publishArgs.push('--tag', distTag);
     if (dryRun) publishArgs.push('--dry-run');
-    console.log(`  publish  ${label}`);
+    console.log(`  ${stage ? 'stage  ' : 'publish'}  ${label}`);
     run('npm', publishArgs, { stdio: 'inherit' });
     published += 1;
   }
 
   if (dryRun) {
-    console.log(`[dry-run] ${published} package(s) would be published. No tags created.`);
+    console.log(
+      `[dry-run] ${published} package(s) would be ${stage ? 'staged' : 'published'}. No tags created.`,
+    );
+    return;
+  }
+
+  if (stage) {
+    console.log(
+      [
+        '',
+        `STAGED, not live: ${published} package(s) wait for approval. Nothing is installable yet.`,
+        'Approve with `npm stage approve <stage-id>` (needs 2FA) or on npmjs.com ("Staged Packages" tab).',
+        'List stage ids with `npm stage list`. A new package first shows a public `0.0.0-stage` placeholder.',
+        '',
+        'No git tags were created. After approval:',
+        '  1. Run `yarn changeset tag` and `git push origin --tags` from the released commit.',
+        '  2. For later releases, run this script without --stage once direct publishing is set up.',
+      ].join('\n'),
+    );
     return;
   }
 

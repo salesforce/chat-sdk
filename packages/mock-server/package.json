@@ -33,7 +33,9 @@
     },
     "./package.json": "./package.json"
   },
-  "bin": "dist/start.js",
+  "bin": {
+    "chat-sdk-mock-server": "dist/start.js"
+  },
   "files": [
     "dist"
   ],

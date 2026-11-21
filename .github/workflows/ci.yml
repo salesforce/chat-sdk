@@ -129,8 +129,10 @@ jobs:
       - name: Install dependencies
         run: yarn install --immutable
 
+      # `corepack enable` above already put a pnpm shim in the Node bin dir, so a plain
+      # `npm install --global pnpm` fails with EEXIST. --force replaces the shim with real pnpm 10.
       - name: Install pnpm
-        run: npm install --global pnpm@10
+        run: npm install --global --force pnpm@10
 
       - name: Build deliverables
         run: yarn build:deliverables

@@ -102,7 +102,13 @@ test('two tabs converge on one conversation, sync live messages, and restart tog
   await test.step('explicit restart converges both tabs on one new conversation', async () => {
     const conversationIdBefore = await readStorageItem(pageA, CONVERSATION_ID_STORAGE_KEY);
 
-    await Promise.all([startNewConversation(pageA), startNewConversation(pageB)]);
+    // Click in ONE tab only. The tab that claims the new conversation writes its id to shared
+    // storage, which makes the sibling tab leave `ended` by itself (`onSiblingClaim` in
+    // `ConversationLifecycleController`) and unmounts its "Start new conversation" button. Clicking
+    // both tabs concurrently races that unmount: the losing tab's click retries on a detached
+    // button and times out.
+    await startNewConversation(pageA);
+    await expect(pageB.locator('.start-conversation-button')).toHaveCount(0, { timeout: 10_000 });
 
     await expect
       .poll(() => readStorageItem(pageA, CONVERSATION_ID_STORAGE_KEY), { timeout: 15_000 })

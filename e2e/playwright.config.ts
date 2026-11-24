@@ -9,8 +9,8 @@ import {
 } from './ports';
 
 /**
- * Chromium-only, manual-invocation E2E suite (`yarn test:e2e` from the repo root) — not wired
- * into CI. `webServer` spins up both the mock server and the react-client Vite dev server itself
+ * Chromium-only E2E suite (`yarn test:e2e` from the repo root), run by the `e2e` job in
+ * `.github/workflows/ci.yml`. `webServer` spins up both the mock server and the react-client Vite dev server itself
  * so a single command is sufficient. They run on dedicated ports (see `ports.ts`) and are never
  * reused, so the suite only ever talks to instances it started from the current checkout and
  * can't conflict with dev servers running on the default ports. If a dedicated port is already
@@ -23,6 +23,8 @@ export default defineConfig({
   // own; running them in separate workers concurrently doubles the load on that one Node
   // process and was observed to intermittently blow past assertion timeouts under that load.
   workers: 1,
+  // One retry in CI only. The first run on a cold runner can time out while Vite warms up.
+  retries: process.env.CI ? 1 : 0,
   reporter: 'list',
   use: {
     baseURL: E2E_APP_URL,

@@ -22,10 +22,13 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "clean": "yarn workspaces foreach --all run clean",
-    "version:set": "node scripts/set-version.mjs",
+    "changeset": "changeset",
+    "version-packages": "changeset version && yarn install --mode=update-lockfile",
+    "release:publish": "node scripts/publish.mjs",
     "verify:install": "yarn build && yarn workspace @salesforce/chat-sdk-build-deliverables run verify"
   },
   "devDependencies": {
+    "@changesets/cli": "^3.0.3",
     "@eslint/js": "^9.13.0",
     "@types/node": "^24.0.0",
     "@vitest/coverage-v8": "^2.1.0",

@@ -1,8 +1,13 @@
 # Changelog
 
-Versions are `0.MINOR.PATCH` across all packages. Each patch release is one commit: bump with
-`yarn version:set <version>` and add an entry here in that commit. Versions before 0.1.48 were
-assigned retroactively, one per earlier commit in order.
+This file is the history up to 0.3.14. It is no longer edited by hand.
+
+From the next release, versions come from [Changesets](https://github.com/changesets/changesets).
+All `@salesforce/chat-sdk-*` packages share one version. Each package has its own generated
+`CHANGELOG.md` (for example `packages/core/CHANGELOG.md`). Add a changeset with `yarn changeset`
+in every pull request that changes a published package.
+
+Versions before 0.1.48 were assigned retroactively, one per earlier commit in order.
 
 ## 0.3.14
 
@@ -23,7 +28,7 @@ assigned retroactively, one per earlier commit in order.
 
 ## 0.3.10
 
-- Core: more diagnostics reach the `logger`: token refresh and replay, event-stream reconnects and fallback, resume and claim, and held sends. New mapping from ECv2 log points in `packages/core/docs/logging-ecv2-mapping.md`.
+- Core: more diagnostics reach the `logger`: token refresh and replay, event-stream reconnects and fallback, resume and claim, and held sends.
 
 ## 0.3.9
 

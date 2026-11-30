@@ -1,5 +1,7 @@
 # @salesforce/chat-sdk-adapter-redux
 
+> **Beta:** This feature is a Beta Service. Customers may opt to try such Beta Service in its sole discretion. Any use of the Beta Service is subject to the applicable Beta Services Terms provided at [Agreements and Terms](https://www.salesforce.com/company/legal/agreements/).
+
 A `StateAdapter` for `@salesforce/chat-sdk-core` backed by a Redux Toolkit slice, plus
 `configureChatStore()` for the standalone case (no host Redux store of your own).
 

@@ -1,5 +1,7 @@
 # @salesforce/chat-sdk-adapter-broadcast-channel
 
+> **Beta:** This feature is a Beta Service. Customers may opt to try such Beta Service in its sole discretion. Any use of the Beta Service is subject to the applicable Beta Services Terms provided at [Agreements and Terms](https://www.salesforce.com/company/legal/agreements/).
+
 A `MiddlewareAdapter` for `@salesforce/chat-sdk-core` that syncs domain events across
 same-origin browser tabs via `BroadcastChannel`, dedupes events already applied by another tab,
 and offers `hasOtherTabs()`, a lightweight peer-presence check.

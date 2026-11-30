@@ -1,5 +1,7 @@
 # @salesforce/chat-sdk-logging-events
 
+> **Beta:** This feature is a Beta Service. Customers may opt to try such Beta Service in its sole discretion. Any use of the Beta Service is subject to the applicable Beta Services Terms provided at [Agreements and Terms](https://www.salesforce.com/company/legal/agreements/).
+
 An opt-in listener for `@salesforce/chat-sdk-core` that turns domain events into `LogRecord`s and
 hands them to a `Logger`. It is the event-derived half of the SDK's logging; core's own diagnostics
 go through `ChatClientOptions.logger`.

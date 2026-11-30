@@ -1,5 +1,7 @@
 # @salesforce/chat-sdk-adapter-primary-link
 
+> **Beta:** This feature is a Beta Service. Customers may opt to try such Beta Service in its sole discretion. Any use of the Beta Service is subject to the applicable Beta Services Terms provided at [Agreements and Terms](https://www.salesforce.com/company/legal/agreements/).
+
 `MessagePort` transport for core's primary/secondary mode. The primary client lives in one frame; a
 secondary in another frame (any origin you allow) attaches to it and forwards its operations, and
 never receives the access token.

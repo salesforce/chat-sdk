@@ -1,5 +1,7 @@
 # Salesforce Chat SDK
 
+> **Beta:** This feature is a Beta Service. Customers may opt to try such Beta Service in its sole discretion. Any use of the Beta Service is subject to the applicable Beta Services Terms provided at [Agreements and Terms](https://www.salesforce.com/company/legal/agreements/).
+
 An open-source TypeScript SDK for Salesforce's public **Enhanced Chat v2.0** messaging API
 (also known as **MIAW**, "Messaging for In-App and Web") — the REST + Server-Sent Events API
 documented at `/iamessage/api/v2` and `/eventrouter/v1/sse`.

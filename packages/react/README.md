@@ -1,5 +1,7 @@
 # @salesforce/chat-sdk-react
 
+> **Beta:** This feature is a Beta Service. Customers may opt to try such Beta Service in its sole discretion. Any use of the Beta Service is subject to the applicable Beta Services Terms provided at [Agreements and Terms](https://www.salesforce.com/company/legal/agreements/).
+
 Hooks-first, unstyled React bindings for `@salesforce/chat-sdk-core`: `useConnectionState`,
 `useConversation`, `useMessages`, `useSendMessage`, `useTypingIndicator`, `useParticipants`, `useConversationLifecycle`, and
 headless components (`MessageList`, `Composer`, `TypingIndicator`, `ConnectionStatus`) with no

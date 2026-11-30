@@ -1,5 +1,7 @@
 # @salesforce/chat-sdk-adapter-auth
 
+> **Beta:** This feature is a Beta Service. Customers may opt to try such Beta Service in its sole discretion. Any use of the Beta Service is subject to the applicable Beta Services Terms provided at [Agreements and Terms](https://www.salesforce.com/company/legal/agreements/).
+
 `AuthAdapter` implementations for `@salesforce/chat-sdk-core`:
 
 - **`createRestAuthAdapter`** — delegates token minting to your own backend (`tokenEndpoint`,

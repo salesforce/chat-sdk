@@ -1,5 +1,7 @@
 # @salesforce/chat-sdk-core
 
+> **Beta:** This feature is a Beta Service. Customers may opt to try such Beta Service in its sole discretion. Any use of the Beta Service is subject to the applicable Beta Services Terms provided at [Agreements and Terms](https://www.salesforce.com/company/legal/agreements/).
+
 Transport-agnostic core SDK for Salesforce's public Enhanced Chat v2.0 (MIAW) messaging API: the
 `ChatClient`, an HTTP client, SSE transport (via `eventsource`, with self-owned
 reconnect/backoff), the `addEventListener` event registry, the domain-event middleware pipeline,

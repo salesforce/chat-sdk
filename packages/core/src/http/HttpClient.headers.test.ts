@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import type { AuthAdapter } from '../adapters/AuthAdapter';
 import { HttpClient } from './HttpClient';
 import type { RequestHeaderContext, RequestHeaderProvider } from './requestHeaders';
@@ -17,11 +17,13 @@ function provider(
 }
 
 describe('HttpClient request-header hooks', () => {
-  let fetchImpl: ReturnType<typeof vi.fn>;
+  let fetchImpl: Mock<(url: string, init: RequestInit) => Promise<Response>>;
   let authAdapter: AuthAdapter;
 
   beforeEach(() => {
-    fetchImpl = vi.fn().mockImplementation(() => Promise.resolve(ok()));
+    fetchImpl = vi
+      .fn<(url: string, init: RequestInit) => Promise<Response>>()
+      .mockImplementation(() => Promise.resolve(ok()));
     authAdapter = { getAccessToken: () => Promise.resolve('tok') };
   });
 

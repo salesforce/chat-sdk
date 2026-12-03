@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { ApiError, SDK_CLIENT_NAME, getClientContext } from '@salesforce/chat-sdk-core';
 import { createRestAuthAdapter } from './createRestAuthAdapter';
 
@@ -10,10 +10,10 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 describe('createRestAuthAdapter', () => {
-  let fetchImpl: ReturnType<typeof vi.fn>;
+  let fetchImpl: Mock<(url: string, init: RequestInit) => Promise<Response>>;
 
   beforeEach(() => {
-    fetchImpl = vi.fn();
+    fetchImpl = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
   });
 
   it('POSTs tokenEndpoint and resolves getAccessToken() with the returned accessToken', async () => {

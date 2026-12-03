@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import type { AuthAdapter } from '../adapters/AuthAdapter';
 import { ApiError } from './ApiError';
 import { HttpClient, type HttpClientOptions } from './HttpClient';
@@ -21,14 +21,14 @@ const MESSAGE = {
 };
 
 describe('HttpClient retry', () => {
-  let fetchImpl: ReturnType<typeof vi.fn>;
+  let fetchImpl: Mock<(url: string, init: RequestInit) => Promise<Response>>;
   let authAdapter: AuthAdapter;
-  let getAccessToken: ReturnType<typeof vi.fn>;
+  let getAccessToken: Mock<() => Promise<string>>;
 
   beforeEach(() => {
     vi.useFakeTimers();
-    fetchImpl = vi.fn();
-    getAccessToken = vi.fn().mockResolvedValue('tok');
+    fetchImpl = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
+    getAccessToken = vi.fn<() => Promise<string>>().mockResolvedValue('tok');
     authAdapter = { getAccessToken };
   });
   afterEach(() => vi.useRealTimers());

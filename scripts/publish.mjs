@@ -143,7 +143,9 @@ function isPublished(name, version) {
   } catch (error) {
     const output = `${error.stdout ?? ''}${error.stderr ?? ''}`;
     if (output.includes('E404') || output.includes('code E404')) return false;
-    throw new Error(`npm view ${name}@${version} failed:\n${output || error.message}`);
+    throw new Error(`npm view ${name}@${version} failed:\n${output || error.message}`, {
+      cause: error,
+    });
   }
 }
 

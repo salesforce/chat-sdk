@@ -10,8 +10,8 @@ import {
 
 /**
  * Chromium-only E2E suite (`yarn test:e2e` from the repo root), run by the `e2e` job in
- * `.github/workflows/ci.yml`. `webServer` spins up both the mock server and the react-client Vite dev server itself
- * so a single command is sufficient. They run on dedicated ports (see `ports.ts`) and are never
+ * `.github/workflows/ci.yml`. `webServer` spins up the mock server and two react-client Vite dev servers (app and
+ * primary/secondary demo) itself so a single command is sufficient. They run on dedicated ports (see `ports.ts`) and are never
  * reused, so the suite only ever talks to instances it started from the current checkout and
  * can't conflict with dev servers running on the default ports. If a dedicated port is already
  * taken, Playwright fails fast instead of attaching to whatever is there.
@@ -42,15 +42,17 @@ export default defineConfig({
       reuseExistingServer: false,
       timeout: 30_000,
     },
+    // Both react-client dev servers pass `--bypass-lock`: Vite 8 takes a per-project command lock and
+    // refuses to start a second dev server from the same project, but we run these two side by side.
     {
-      command: `yarn workspace @salesforce/chat-sdk-example-react-client run dev --port ${E2E_APP_PORT} --strictPort`,
+      command: `yarn workspace @salesforce/chat-sdk-example-react-client run dev --port ${E2E_APP_PORT} --strictPort --bypass-lock`,
       env: { VITE_SCRT_URL: E2E_MOCK_SERVER_URL },
       url: E2E_APP_URL,
       reuseExistingServer: false,
       timeout: 30_000,
     },
     {
-      command: `yarn workspace @salesforce/chat-sdk-example-react-client run dev --port ${E2E_DEMO_PORT} --strictPort`,
+      command: `yarn workspace @salesforce/chat-sdk-example-react-client run dev --port ${E2E_DEMO_PORT} --strictPort --bypass-lock`,
       env: { VITE_SCRT_URL: E2E_MOCK_SERVER_URL, VITE_PRIMARY_SECONDARY_DEMO: 'true' },
       url: E2E_DEMO_URL,
       reuseExistingServer: false,

@@ -7,8 +7,7 @@ yarn changeset
 ```
 
 All `@salesforce/chat-sdk-*` packages share one version (lockstep). The release workflow opens a
-"Version Packages" pull request. Merging it STAGES the packages on npm (`npm stage publish`). A
-staged version is a draft and is not installable. A maintainer with npm publish access must approve
-it with 2FA (`npm stage approve <stage-id>`, or the "Staged Packages" tab on npmjs.com). Then run
-`yarn changeset tag` and push the tags. A package that is new to npm first shows a public
-`0.0.0-stage` placeholder. See `.github/workflows/release.yml`.
+"Version Packages" pull request. Merging it starts the release job. The job waits for a reviewer
+to approve the `npm-publish` environment on GitHub. After approval, it publishes the packages to npm
+with provenance (OIDC Trusted Publishing), then creates and pushes the git tags. No npm account or
+token is needed. See `.github/workflows/release.yml`.

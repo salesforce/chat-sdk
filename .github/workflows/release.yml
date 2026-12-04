@@ -7,10 +7,9 @@
 # are pending, so the action runs `scripts/publish.mjs`. That script sends dist/packages/* to npm
 # with provenance, using OIDC Trusted Publishing. There is no npm token anywhere.
 #
-# Releases are STAGED (`--stage`, `npm stage publish`). A staged version is a draft: it is not
-# installable until a maintainer with npm publish access approves it with 2FA, with
-# `npm stage approve <stage-id>` or on npmjs.com ("Staged Packages" tab). No git tags are created
-# until then.
+# Releases are DIRECT. The release job waits for approval on the `npm-publish` environment (GitHub
+# required reviewers). After approval, the script runs `npm publish --provenance` for each package
+# through OIDC. Once every package is on npm, it runs `changeset tag` and pushes the tags.
 name: Release
 
 on:
@@ -49,10 +48,9 @@ jobs:
       - name: Enable Corepack
         run: corepack enable
 
-      # `npm stage` needs npm >= 11.15.0 and Node >= 22.14.0 (`22` resolves to the latest 22.x).
-      # The npm bundled with Node 22 is older.
-      - name: Install npm >= 11.15.0
-        run: npm install --global npm@^11.15.0
+      # Trusted Publishing (OIDC) needs npm >= 11.5.1. The npm bundled with Node 22 is older.
+      - name: Install npm >= 11.5.1
+        run: npm install --global npm@^11.5.1
 
       - name: Install dependencies
         run: yarn install --immutable
@@ -61,12 +59,10 @@ jobs:
         uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
           version: yarn version-packages
-          # Remove `--stage` once the team has npm access and the Trusted Publisher is set up
-          # for direct publishing.
-          publish: node scripts/publish.mjs --stage
+          publish: node scripts/publish.mjs
           commit: 'chore: version packages'
           title: 'chore: version packages'
-          # Without `--stage`, scripts/publish.mjs runs `changeset tag` and pushes the tags itself.
+          # scripts/publish.mjs runs `changeset tag` and pushes the tags itself.
           createGithubReleases: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

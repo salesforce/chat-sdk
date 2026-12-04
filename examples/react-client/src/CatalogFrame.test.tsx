@@ -16,14 +16,33 @@ describe('CatalogFrame', () => {
 });
 
 describe('isCatalogFrame', () => {
+  // happy-dom 21 does not load iframe pages by default, so `contentWindow` is null there. Give each
+  // iframe its own distinct window so the test does not depend on the DOM library's iframe loading.
+  function withWindow(frame: HTMLIFrameElement): Window {
+    const frameWindow = {} as Window;
+    Object.defineProperty(frame, 'contentWindow', { value: frameWindow, configurable: true });
+    return frameWindow;
+  }
+
   it('accepts only the window of the marked iframe', () => {
     const { container } = render(<CatalogFrame />);
     const marked = container.querySelector('iframe')!;
     const stranger = document.createElement('iframe');
     document.body.appendChild(stranger);
+    const markedWindow = withWindow(marked);
+    const strangerWindow = withWindow(stranger);
 
-    expect(isCatalogFrame(marked.contentWindow)).toBe(true);
-    expect(isCatalogFrame(stranger.contentWindow)).toBe(false);
+    expect(isCatalogFrame(markedWindow)).toBe(true);
+    expect(isCatalogFrame(strangerWindow)).toBe(false);
+    expect(isCatalogFrame(window)).toBe(false);
+    expect(isCatalogFrame(null)).toBe(false);
+  });
+
+  it('rejects a null source even when the marked iframe has no window', () => {
+    const { container } = render(<CatalogFrame />);
+    const marked = container.querySelector('iframe')!;
+    Object.defineProperty(marked, 'contentWindow', { value: null, configurable: true });
+
     expect(isCatalogFrame(null)).toBe(false);
   });
 });

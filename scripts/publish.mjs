@@ -3,8 +3,10 @@
 //
 //   node scripts/publish.mjs [--dry-run] [--skip-build] [--stage] [--tag <dist-tag>]
 //
-// --stage: send each package with `npm stage publish` instead of `npm publish`. A staged version
-// is a draft. It is not installable until a maintainer with publish access approves it with 2FA
+// By default each package goes out with `npm publish`, then the script tags the release.
+//
+// --stage: optional. Send each package with `npm stage publish` instead of `npm publish`. A staged
+// version is a draft. It is not installable until a maintainer with publish access approves it with 2FA
 // (`npm stage approve <stage-id>`, or the "Staged Packages" tab on npmjs.com). Needs npm >= 11.15.0
 // and Node >= 22.14.0. In --stage mode this script does NOT run `changeset tag` and does NOT push
 // tags, because nothing is released until approval. If a package does not exist on npm yet, npm
@@ -230,7 +232,7 @@ function main() {
         '',
         'No git tags were created. After approval:',
         '  1. Run `yarn changeset tag` and `git push origin --tags` from the released commit.',
-        '  2. For later releases, run this script without --stage once direct publishing is set up.',
+        '  2. For direct publishing, run this script without --stage.',
       ].join('\n'),
     );
     return;

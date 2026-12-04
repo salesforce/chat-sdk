@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import type { AuthAdapter } from '../adapters/AuthAdapter';
 import { ApiError, MissingAuthAdapterError } from './ApiError';
 import { HttpClient } from './HttpClient';
@@ -15,10 +15,10 @@ function fakeAuthAdapter(token = 'test-token'): AuthAdapter {
 }
 
 describe('HttpClient', () => {
-  let fetchImpl: ReturnType<typeof vi.fn>;
+  let fetchImpl: Mock<(url: string, init: RequestInit) => Promise<Response>>;
 
   beforeEach(() => {
-    fetchImpl = vi.fn();
+    fetchImpl = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
   });
 
   it('injects Authorization: Bearer <token> from the AuthAdapter on every authed request', async () => {

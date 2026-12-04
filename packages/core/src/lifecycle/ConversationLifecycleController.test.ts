@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi, type Mock } from 'vitest';
 import { ChatClient } from '../ChatClient';
 import type { InstanceCoordinator } from '../adapters/InstanceCoordinator';
 import { ApiError } from '../http/ApiError';
@@ -536,7 +536,7 @@ describe('ConversationLifecycleController', () => {
     function resumeSetup(
       options: {
         stored?: string;
-        listConversations?: ReturnType<typeof vi.fn>;
+        listConversations?: Mock<HttpClient['listConversations']>;
         resume?: ConversationResumeOptions;
       } = {},
     ) {

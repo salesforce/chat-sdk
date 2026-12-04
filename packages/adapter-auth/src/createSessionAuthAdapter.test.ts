@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { describe, expect, it, vi, beforeEach, type Mock } from 'vitest';
 import { ApiError } from '@salesforce/chat-sdk-core';
 import { createSessionAuthAdapter } from './createSessionAuthAdapter';
 
@@ -17,10 +17,10 @@ function envelope(accessToken: string, lastEventId?: string): Response {
 }
 
 describe('createSessionAuthAdapter', () => {
-  let fetchImpl: ReturnType<typeof vi.fn>;
+  let fetchImpl: Mock<(url: string, init: RequestInit) => Promise<Response>>;
 
   beforeEach(() => {
-    fetchImpl = vi.fn();
+    fetchImpl = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
   });
 
   it('GETs the accesstoken endpoint with the ECv2 query parameters and resolves the token', async () => {
@@ -52,7 +52,7 @@ describe('createSessionAuthAdapter', () => {
 
     await adapter.getAccessToken();
 
-    const [url] = fetchImpl.mock.calls[0] as [string];
+    const [url] = fetchImpl.mock.calls[0] as [string, RequestInit];
     expect(url.startsWith('/miaw/auth/accesstoken?')).toBe(true);
   });
 
@@ -66,7 +66,7 @@ describe('createSessionAuthAdapter', () => {
 
     await adapter.getAccessToken();
 
-    const [url] = fetchImpl.mock.calls[0] as [string];
+    const [url] = fetchImpl.mock.calls[0] as [string, RequestInit];
     expect(url.startsWith('https://example.my.salesforce.com/miaw/auth/accesstoken?')).toBe(true);
   });
 
@@ -81,7 +81,7 @@ describe('createSessionAuthAdapter', () => {
 
     await adapter.getAccessToken();
 
-    const [url] = fetchImpl.mock.calls[0] as [string];
+    const [url] = fetchImpl.mock.calls[0] as [string, RequestInit];
     const parsed = new URL(url, 'https://unused.example.com');
     expect(parsed.searchParams.get('capabilitiesVersion')).toBe('300');
     expect(parsed.searchParams.get('clientName')).toBe('Web_v3');

@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { ApiError, SDK_CLIENT_NAME, getClientContext } from '@salesforce/chat-sdk-core';
 import type { UnauthenticatedAccessTokenRequest } from '@salesforce/chat-sdk-types';
 import { createDevAuthAdapter, DEFAULT_CAPABILITIES_VERSION } from './createDevAuthAdapter';
@@ -11,11 +11,11 @@ function jsonResponse(body: unknown, status = 200): Response {
 }
 
 describe('createDevAuthAdapter', () => {
-  let fetchImpl: ReturnType<typeof vi.fn>;
+  let fetchImpl: Mock<(url: string, init: RequestInit) => Promise<Response>>;
   let warnSpy: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
-    fetchImpl = vi.fn();
+    fetchImpl = vi.fn<(url: string, init: RequestInit) => Promise<Response>>();
     warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
   });
 

@@ -7,6 +7,11 @@ export const CATALOG_FRAME_ATTRIBUTE = 'data-catalog-frame';
 
 /** Only the window of the catalog iframe may attach. */
 export function isCatalogFrame(source: MessageEventSource | null): boolean {
+  // A frame without a window (not loaded yet, or detached) has `contentWindow === null`.
+  // Without this guard, a message with a null source would match such a frame.
+  if (source === null) {
+    return false;
+  }
   return Array.from(document.querySelectorAll(`iframe[${CATALOG_FRAME_ATTRIBUTE}]`)).some(
     (frame) => (frame as HTMLIFrameElement).contentWindow === source,
   );

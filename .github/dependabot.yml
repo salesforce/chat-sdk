@@ -4,6 +4,12 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # Hold TypeScript on 5.x. TS 7 breaks tsup d.ts generation and
+      # typescript-eslint. Revisit with the tsdown migration: W-25147897
+      - dependency-name: typescript
+        update-types:
+          - version-update:semver-major
     groups:
       npm-dependencies:
         patterns:

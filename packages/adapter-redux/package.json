@@ -47,14 +47,14 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "@reduxjs/toolkit": "^2.12.0",
+    "@reduxjs/toolkit": "^2.16.0",
     "@salesforce/chat-sdk-core": "workspace:^",
     "@salesforce/chat-sdk-types": "workspace:^"
   },
   "devDependencies": {
     "tsup": "^9.0.0",
     "typescript": "^5.6.0",
-    "vitest": "^4.1.11"
+    "vitest": "^5.1.2"
   },
   "publishConfig": {
     "access": "public"

@@ -11,4 +11,4 @@
 '@salesforce/chat-sdk-types': minor
 ---
 
-Breaking: the minimum supported Node version is now 22.12 (was 20). Node 20 and 21 are no longer supported. The SDK is tested on Node 24 in CI. This lets the SDK take `eventsource` 5.x, which needs Node >= 22.12.
+Breaking: the minimum supported Node version is now 24.22.1 (was 20). Node 20, 21, 22 and 23 are no longer supported. The SDK is built and tested on Node 24 in CI.

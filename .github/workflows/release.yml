@@ -43,12 +43,12 @@ jobs:
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: '22'
+          node-version: '24'
 
       - name: Enable Corepack
         run: corepack enable
 
-      # Trusted Publishing (OIDC) needs npm >= 11.5.1. The npm bundled with Node 22 is older.
+      # Trusted Publishing (OIDC) needs npm >= 11.5.1. The npm bundled with Node 24 may be older.
       - name: Install npm >= 11.5.1
         run: npm install --global npm@^11.5.1
 

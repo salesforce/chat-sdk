@@ -14,7 +14,7 @@
     "directory": "packages/logging-events"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.12"
   },
   "type": "module",
   "main": "./dist/index.cjs",

@@ -46,7 +46,7 @@ describe('repo license and package compliance', () => {
       expect(json.repository?.type, name).toBe('git');
       expect(json.repository?.url, name).toBe('git+https://github.com/salesforce/chat-sdk.git');
       expect(json.repository?.directory, name).toBe(`packages/${dir.split('/').pop()}`);
-      expect(json.engines?.node, name).toBe('>=20');
+      expect(json.engines?.node, name).toBe('>=24.22.1');
     }
   });
 });

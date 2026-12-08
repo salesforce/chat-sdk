@@ -28,17 +28,17 @@
     "verify:install": "yarn build && yarn workspace @salesforce/chat-sdk-build-deliverables run verify"
   },
   "devDependencies": {
-    "@changesets/cli": "^3.0.3",
+    "@changesets/cli": "^3.1.0",
     "@eslint/js": "^10.0.1",
-    "@types/node": "^24.0.0",
-    "@vitest/coverage-v8": "^4.1.11",
-    "eslint": "^9.13.0",
-    "eslint-config-prettier": "^9.1.0",
-    "prettier": "^3.3.0",
+    "@types/node": "^26.6.11",
+    "@vitest/coverage-v8": "^5.1.2",
+    "eslint": "^10.16.0",
+    "eslint-config-prettier": "^10.1.9",
+    "prettier": "^3.10.1",
     "tsup": "^9.0.0",
     "typescript": "^5.6.0",
-    "typescript-eslint": "^8.10.0",
-    "vitest": "^4.1.11"
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
   },
   "engines": {
     "node": ">=24.22.1"

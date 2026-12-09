@@ -1492,7 +1492,7 @@ __metadata:
   dependencies:
     "@salesforce/chat-sdk-core": "workspace:^"
     "@salesforce/chat-sdk-types": "workspace:^"
-    fake-indexeddb: "npm:^6.2.8"
+    fake-indexeddb: "npm:^6.2.9"
     tsup: "npm:^9.0.0"
     typescript: "npm:^5.6.0"
     vitest: "npm:^5.1.2"
@@ -1503,7 +1503,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@salesforce/chat-sdk-build-deliverables@workspace:tools/build-deliverables"
   dependencies:
-    tar: "npm:^8.0.2"
+    tar: "npm:^8.1.4"
     tsx: "npm:^4.23.15"
     typescript: "npm:^5.6.0"
     vitest: "npm:^5.1.2"
@@ -3151,10 +3151,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"fake-indexeddb@npm:^6.2.8":
-  version: 6.2.8
-  resolution: "fake-indexeddb@npm:6.2.8"
-  checksum: 10c0/69a85018a3a714e81ae88d9294ab54ed73f83a23dd28b926d41dabf892a939dd029207e8f2dca1238ed5ebde75f1971a7a8ab14f773d5fad396923e117b6e8fe
+"fake-indexeddb@npm:^6.2.9":
+  version: 6.2.9
+  resolution: "fake-indexeddb@npm:6.2.9"
+  checksum: 10c0/28b69dca08edab0f1fb1935f38f3d92e7d1639e2c0dc222a394c232c8709889e22a8308d970893f59a90c5a48964d1c68da48ec4ad3831c5fba8e8a9a185d928
   languageName: node
   linkType: hard
 
@@ -4964,10 +4964,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"tar@npm:^8.0.2":
-  version: 8.1.0
-  resolution: "tar@npm:8.1.0"
-  checksum: 10c0/aae3ccadce895a36eace9250b788b2b8c2ca577b2e26f5a0852ac2a4ee2fed59ce54f70f44611b5ceae8ac213bd2c863384792f4cdc0305a79f6ec07c66b42cb
+"tar@npm:^8.1.4":
+  version: 8.1.4
+  resolution: "tar@npm:8.1.4"
+  checksum: 10c0/742611a44fe46338d9f13e82b260db0171fc262ffbac794b62ae3d0d61ece925687e7c93a7bafbb2680f28d3537d5ca2ca8981879e61161568496942bde948f7
   languageName: node
   linkType: hard
 

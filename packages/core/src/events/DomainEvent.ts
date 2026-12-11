@@ -95,6 +95,19 @@ export interface ConversationClosedDomainEvent extends BaseDomainEvent {
 }
 
 /**
+ * Fires when a conversation becomes the active one, before any message or streaming token: the
+ * lifecycle controller dispatches it after claiming an id (whether it created, joined, or resumed
+ * that conversation), and `client.conversations.create` dispatches it once a create succeeds. It is
+ * how `ChatState.conversationId` (and so every secondary mirroring it) learns the id from the
+ * start of a new chat. It is synthesized locally, with no `sourceEnvelope`, so cross-tab relay and
+ * persistence (both keyed on an entry identifier) neither relay nor store it.
+ */
+export interface ConversationStartedDomainEvent {
+  type: 'conversation:started';
+  conversationId: Uuid;
+}
+
+/**
  * Fires on any HTTP 401/403 {@link import('../http/ApiError').ApiError} or an SSE auth
  * failure. This is the one domain event type that isn't derived from an SSE envelope — it's how
  * an `AuthAdapter` (or any listener) learns about token expiry without the SDK special-casing
@@ -204,6 +217,7 @@ export interface DomainEventMap {
   'queue:position': QueuePositionDomainEvent;
   'delivery:ack': DeliveryAckDomainEvent;
   'read:ack': ReadAckDomainEvent;
+  'conversation:started': ConversationStartedDomainEvent;
   'conversation:closed': ConversationClosedDomainEvent;
   'transport:error': TransportErrorDomainEvent;
   'auth:sessionDiscarded': AuthSessionDiscardedDomainEvent;

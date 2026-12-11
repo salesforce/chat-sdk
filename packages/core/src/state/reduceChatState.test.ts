@@ -376,6 +376,27 @@ describe('reduceChatState: lifecycle', () => {
     expect(reduceChatState(initial, closed, ctx)).toBe(initial);
   });
 
+  it('sets only the conversation id on conversation:started, and ignores a repeat', () => {
+    const started = { type: 'conversation:started', conversationId: 'conv-2' } as DomainEvent;
+    const initial = createInitialChatState();
+    const next = reduceChatState(initial, started, ctx);
+
+    expect(next).toEqual({ ...initial, conversationId: 'conv-2' });
+    expect(reduceChatState(next, started, ctx)).toBe(next);
+  });
+
+  it('moves to a new conversation id on conversation:started without dropping the transcript', () => {
+    const populated = reduceAll([messageEvent('a')]);
+    const next = reduceChatState(
+      populated,
+      { type: 'conversation:started', conversationId: 'conv-2' },
+      ctx,
+    );
+
+    expect(next.conversationId).toBe('conv-2');
+    expect(next.messages).toBe(populated.messages);
+  });
+
   it('clears everything except connectionStatus on auth:sessionDiscarded', () => {
     const populated: ChatState = {
       ...reduceAll([
@@ -409,6 +430,7 @@ describe('reduceChatState: events that do not affect chat state', () => {
     expect(affectsChatState(messageEvent())).toBe(true);
     expect(affectsChatState(tokenEvent())).toBe(true);
     expect(affectsChatState({ type: 'auth:sessionDiscarded' })).toBe(true);
+    expect(affectsChatState({ type: 'conversation:started', conversationId: 'c' })).toBe(true);
   });
 });
 

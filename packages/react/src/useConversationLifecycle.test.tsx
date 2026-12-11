@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { ChatClient } from '@salesforce/chat-sdk-core';
 import type { ConversationIdStorage, HttpClient } from '@salesforce/chat-sdk-core';
 import { ChatProvider } from './ChatProvider';
+import { useConversation } from './useConversation';
 import { useConversationLifecycle } from './useConversationLifecycle';
 
 function setup() {
@@ -72,6 +73,25 @@ describe('useConversationLifecycle', () => {
 
     act(() => result.current.startConversation());
     await waitFor(() => expect(result.current.status).toBe('ready'));
+  });
+
+  it('creates with the conversationId option and exposes it through useConversation from creation', async () => {
+    const { http, storage, wrapper } = setup();
+    const id = '11111111-1111-4111-8111-111111111111';
+    const { result } = renderHook(
+      () => ({
+        lifecycle: useConversationLifecycle({ isOpen: true, storage, conversationId: () => id }),
+        conversation: useConversation(),
+      }),
+      { wrapper },
+    );
+    await waitFor(() => expect(result.current.lifecycle.status).toBe('ready'));
+    expect(result.current.lifecycle.conversationId).toBe(id);
+    expect(http.createConversation).toHaveBeenCalledWith(
+      expect.objectContaining({ conversationId: id }),
+    );
+    // No message has arrived, yet the shared chat state already knows the conversation.
+    expect(result.current.conversation.conversationId).toBe(id);
   });
 
   it('holds the create with deferCreate until releaseCreate() is called', async () => {

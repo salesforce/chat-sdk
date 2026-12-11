@@ -1166,7 +1166,9 @@ describe('ConversationLifecycleController', () => {
         http: {
           createConversation: vi
             .fn()
-            .mockRejectedValue(new ApiError({ status: 409, endpoint: '/c', method: 'POST', body: null })),
+            .mockRejectedValue(
+              new ApiError({ status: 409, endpoint: '/c', method: 'POST', body: null }),
+            ),
         },
       });
       const ids = collect(ctx.client);
@@ -1180,7 +1182,9 @@ describe('ConversationLifecycleController', () => {
         http: {
           createConversation: vi
             .fn()
-            .mockRejectedValue(new ApiError({ status: 500, endpoint: '/c', method: 'POST', body: null })),
+            .mockRejectedValue(
+              new ApiError({ status: 500, endpoint: '/c', method: 'POST', body: null }),
+            ),
         },
       });
       const ids = collect(ctx.client);

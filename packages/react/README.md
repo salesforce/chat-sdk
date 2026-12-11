@@ -63,5 +63,10 @@ const { status, conversationId, error, startConversation } = useConversationLife
 is `ended`. Pass stable `continuity`, `stateAdapter` and `storage` instances (they are read once).
 See core's README for details.
 
+To choose the id of each new conversation, pass `conversationId: () => string | Promise<string>`.
+It is read at create time, and only when nothing was resumed, stored, or claimed by another tab
+(precedence: resumed, then stored or claimed, then yours, then generated). Return a fresh id each
+time. The id is in `useConversation().conversationId` from creation, before the first message.
+
 Part of the Salesforce Chat SDK monorepo. See the [repo README](../../README.md) for the full
 package list and the `examples/react-client` reference app.

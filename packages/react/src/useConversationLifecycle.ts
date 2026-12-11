@@ -29,9 +29,9 @@ export interface ConversationLifecycle extends ConversationLifecycleSnapshot {
  * core's `ConversationLifecycleController`; see it for the full behavior. Pair it with
  * `<ChatProvider autoConnect={false}>` since the controller owns `connect()`.
  *
- * `continuity`, `stateAdapter`, `storage`, `resume`, `createParams` and `deferCreate` are read once,
- * when the controller is created, so pass stable instances (module-level or memoized). `requestOpen`
- * alone may change between renders: the latest one is always used.
+ * `continuity`, `stateAdapter`, `storage`, `resume`, `createParams`, `conversationId` and
+ * `deferCreate` are read once, when the controller is created, so pass stable instances
+ * (module-level or memoized). `requestOpen` alone may change between renders: the latest one is always used.
  */
 export function useConversationLifecycle(
   options: UseConversationLifecycleOptions,

@@ -360,10 +360,8 @@ export class ChatClient {
       authErrorStatuses: options.authErrorStatuses,
     });
 
-    this.conversations = new ConversationsFacade(
-      this.http,
-      options.esDeveloperName,
-      (event) => this.dispatchThroughMiddleware(event),
+    this.conversations = new ConversationsFacade(this.http, options.esDeveloperName, (event) =>
+      this.dispatchThroughMiddleware(event),
     );
     const isOpenForSending = (): boolean =>
       this.stateAdapterInstance.getSnapshot().participants.some((p) => p.role !== 'EndUser');

@@ -2,7 +2,7 @@ import console from 'node:console';
 import { access, cp, readFile, readdir, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import process from 'node:process';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, URL } from 'node:url';
 
 const build = fileURLToPath(new URL('./dist/', import.meta.url));
 const [destination, pagesBase = ''] = process.argv.slice(2);

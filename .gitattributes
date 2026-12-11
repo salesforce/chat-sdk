@@ -1,1 +1,4 @@
 * text=auto eol=lf
+
+# Reviewed static demo snapshot.
+demo-site/dist/** linguist-generated=true

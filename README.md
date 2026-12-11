@@ -42,6 +42,11 @@ circular dependencies.
 
 ## Examples
 
+Explore the complete demo showcase, including the developer guide, Aster Trail, the packing planner,
+Morrow styling studio, and the Hearth & Grain room.
+[Open the demo deployment](https://github.com/salesforce/chat-sdk/deployments) and choose **View deployment** under `github-pages`.
+The [current internal demo](https://git.soma.salesforce.com/pages/embedded-service-for-web/enhanced-chat/pages/chat-sdk-demo-site/) is also available.
+
 | Example                                          | Description                                                                                                                                                                      |
 | ------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | [`examples/cli`](examples/cli)                   | A Node terminal REPL using `core` directly (no React, no Redux) — connect, create a conversation, send/receive messages from stdin/stdout.                                       |

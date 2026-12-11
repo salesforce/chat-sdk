@@ -1,0 +1,32 @@
+{
+ "groups": {
+  "house_ext": {
+   "glb": "house_ext.glb",
+   "lightmap": "lm/house_ext.webp",
+   "lmScale": 1.417325735092163,
+   "vcScale": 2.6900999546051025,
+   "bytes": 7184316
+  },
+  "house_int": {
+   "glb": "house_int.glb",
+   "lightmap": "lm/house_int.webp",
+   "lmScale": 5.286224842071533,
+   "vcScale": 12.560065269470215,
+   "hdLightmap": "lm/house_int_hd.webp",
+   "hdScale": 0.44575411081314087,
+   "bytes": 6615676
+  },
+  "ceilings": {
+   "glb": "ceilings.glb",
+   "lightmap": "lm/ceilings.webp",
+   "lmScale": 0.8892118334770203,
+   "bytes": 181452
+  }
+ },
+ "order": [
+  "house_ext",
+  "ceilings",
+  "house_int"
+ ],
+ "exposure": 0.30000001192092896
+}

@@ -1,0 +1,62 @@
+name: Demo site
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/demo-pages.yml
+      - demo-site/**
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - run: node demo-site/stage.mjs "$RUNNER_TEMP/demo-root"
+      - run: node demo-site/stage.mjs "$RUNNER_TEMP/demo-project" /chat-sdk
+
+  deploy:
+    if: github.event_name == 'workflow_dispatch' && github.ref_name == github.event.repository.default_branch
+    needs: validate
+    runs-on: ubuntu-latest
+    concurrency:
+      group: demo-pages
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{steps.deployment.outputs.page_url}}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+      - name: Check that Pages uses private access
+        env:
+          GH_TOKEN: ${{github.token}}
+        run: |
+          settings=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq 'select(.build_type == "workflow") | .public')
+          if [[ "$settings" != 'false' ]]; then
+            echo 'Configure GitHub Actions as the source for a private Pages site before deploying.' >&2
+            exit 1
+          fi
+      - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5
+        id: pages
+      - name: Stage the demo for this Pages URL
+        env:
+          PAGES_BASE: ${{steps.pages.outputs.base_path}}
+        run: node demo-site/stage.mjs "$RUNNER_TEMP/demo" "$PAGES_BASE"
+      - uses: actions/upload-pages-artifact@7b1f4a764d45c48632c6b24a0339c27f5614fb0b # v4
+        with:
+          path: ${{runner.temp}}/demo
+      - uses: actions/deploy-pages@d6db90164ac5ed86f2b6aed7e0febac5b3c0c03e # v4
+        id: deployment

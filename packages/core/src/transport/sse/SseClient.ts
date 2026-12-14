@@ -113,8 +113,8 @@ export interface SseClientOptions {
    * registered `Logger`. */
   logger?: Logger;
   /** HTTP statuses on a failed connection that mean "the token is expired/invalid": the client
-   * refreshes the token before its next reconnect. Defaults to `[401, 403]`;
-   * `ChatClient` passes its own `authErrorStatuses`. */
+   * refreshes the token before its next reconnect. Defaults to
+   * {@link DEFAULT_AUTH_ERROR_STATUSES}; `ChatClient` passes its own `authErrorStatuses`. */
   authErrorStatuses?: readonly number[];
 }
 
@@ -133,11 +133,11 @@ export class SseConnectError extends Error {
   readonly firstFrameTimeout: boolean;
 
   /**
-   * @param message Describes the failure.
-   * @param options.code HTTP status of the failed connection, if any.
-   * @param options.aborted Whether `disconnect()` or a newer `connect()` cancelled the attempt.
+   * @param message - Describes the failure.
+   * @param options.code - HTTP status of the failed connection, if any.
+   * @param options.aborted - Whether `disconnect()` or a newer `connect()` cancelled the attempt.
    *   The error name is then `AbortError`.
-   * @param options.firstFrameTimeout Whether the first-frame probe expired.
+   * @param options.firstFrameTimeout - Whether the first-frame probe expired.
    */
   constructor(
     message: string,
@@ -159,7 +159,7 @@ const DEFAULT_BACKOFF: Required<SseClientBackoffOptions> = {
 /**
  * Normalizes `scrtUrl` to the SSE endpoint's base URL, preserving an explicit `http://` scheme
  * (needed to talk to a plaintext local dev/mock server) rather than unconditionally rebuilding
- * with `https://`. See {@link import('../../http/HttpClient').HttpClient}'s
+ * with `https://`. See {@link HttpClient}'s
  * `normalizeBaseUrl` for the same rationale — kept as a separate local copy rather than a shared
  * export since both are tiny and each lives closest to its own single call site.
  */
@@ -182,7 +182,7 @@ function computeBackoffDelayMs(
 
 /**
  * Owns a single `GET https://{scrtUrl}/eventrouter/v1/sse` connection via the `eventsource` npm
- * package, which is isomorphic (Node >= 20 + browsers, built on `fetch`/`ReadableStream`).
+ * package, which is isomorphic (Node and browsers, built on `fetch`/`ReadableStream`).
  * We do not hand-roll an SSE frame parser — `eventsource` already implements one correctly.
  *
  * Because `eventsource`'s `EventSourceInit` only accepts `{ withCredentials?, fetch? }` (no
@@ -253,7 +253,7 @@ export class SseClient {
   /** Set once `maxReconnectAttempts` is exhausted; the next `connect()` starts the count over. */
   private terminated = false;
 
-  /** @param options Connection, auth and reconnect settings; see {@link SseClientOptions}. */
+  /** @param options - Connection, auth and reconnect settings; see {@link SseClientOptions}. */
   constructor(options: SseClientOptions) {
     this.options = options;
     this.backoff = { ...DEFAULT_BACKOFF, ...options.backoff };
@@ -337,7 +337,9 @@ export class SseClient {
   }
 
   /**
-   * Exposed for tests/introspection; not part of the SDK's public reconnect contract.
+   * Reads the resume cursor. `ChatClient` uses it to pass the cursor to a fallback transport, so
+   * the fallback continues from the last frame this client saw. Not part of the SDK's public
+   * reconnect contract.
    *
    * @internal
    * @returns The id sent as `Last-Event-Id` on the next connection attempt, if any.

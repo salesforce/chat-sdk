@@ -123,7 +123,8 @@ export const chatSlice = createChatSlice();
  *
  * - `domainEventReceived(event)` applies a `DomainEvent` through core's `reduceChatState`.
  * - `connectionStatusChanged(status)` sets `state.connectionStatus`.
- * - `conversationReset()` clears the conversation state and keeps `connectionStatus`.
+ * - `conversationReset()` clears the conversation state (plugin slices return to their initial
+ *   value) and keeps `connectionStatus`.
  * - `slicesRegistered()` seeds `ext` entries for slices that were registered late.
  *
  * `ReduxStateAdapter` dispatches these for you. Dispatch them yourself only if you wire the

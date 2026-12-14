@@ -50,7 +50,7 @@ export interface Logger {
   /**
    * Receives one log record. The SDK ignores any error this method throws.
    *
-   * @param record The record to handle.
+   * @param record - The record to handle.
    */
   log(record: LogRecord): void;
 }

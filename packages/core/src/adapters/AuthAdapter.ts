@@ -1,6 +1,6 @@
 /**
- * Source of truth for bearer tokens used by both the REST {@link import('../http/HttpClient').HttpClient}
- * and the {@link import('../transport/sse/SseClient').SseClient}. Concrete implementations
+ * Source of truth for bearer tokens used by both the REST {@link HttpClient}
+ * and the {@link SseClient}. Concrete implementations
  * (e.g. one backed by `generateAccessTokenForUnauthenticatedUser`/localStorage, or one that
  * delegates to a customer's own identity provider) live in a separate `adapter-auth` package —
  * this interface is the contract that package implements against, so it's kept intentionally

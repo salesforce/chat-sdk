@@ -36,7 +36,7 @@ export interface PrimaryHost {
    * Starts serving one secondary over `endpoint`. The secondary receives state and events after
    * it sends `hello` (`SecondaryClient.connect()` does this).
    *
-   * @param endpoint The primary's end of the link.
+   * @param endpoint - The primary's end of the link.
    * @returns A function that detaches the secondary and closes `endpoint`.
    */
   attach(endpoint: PrimaryEndpoint): () => void;
@@ -45,8 +45,8 @@ export interface PrimaryHost {
    * as media streams. Use it for state that lives on the primary but secondaries must show, e.g.
    * voice status.
    *
-   * @param name The topic name.
-   * @param value The new value of the topic.
+   * @param name - The topic name.
+   * @param value - The new value of the topic.
    */
   publish(name: string, value: unknown): void;
   /** Detaches every secondary, closes their endpoints and stops forwarding. Does not touch the
@@ -97,10 +97,10 @@ const BUILT_IN_OPERATIONS: Record<string, Operation> = {
  *
  * A secondary can call the `conversations`, `messages` and `devices` methods by name (for example
  * `messages.send`), plus any extra operations passed in `options.operations`. A call to an unknown
- * name rejects on the secondary with `Unknown primary operation: <name>`.
+ * name rejects on the secondary with an error that names the unknown operation.
  *
- * @param client The client to serve as primary.
- * @param options Extra operations and the logger.
+ * @param client - The client to serve as primary.
+ * @param options - Extra operations and the logger.
  * @returns A {@link PrimaryHost} to attach secondaries to.
  * @example
  * ```ts

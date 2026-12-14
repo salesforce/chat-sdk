@@ -91,7 +91,7 @@ function notifyFallback(policy: TransportFallback, reason: unknown, logger: Logg
 
 /**
  * Options for {@link ChatClient} and {@link createChatClient}. `scrtUrl`, `orgId` and
- * `esDeveloperName` are required; the rest have defaults.
+ * `esDeveloperName` are required; the rest are optional.
  */
 export interface ChatClientOptions {
   /** Messaging service host, e.g. `"xyz.my.salesforce-scrt.com"` (with or without `https://`). */
@@ -183,8 +183,8 @@ export interface ChatClientOptions {
   /** HTTP statuses that mean "the access token is expired/invalid", on REST calls and SSE
    * connections alike. Only these trigger the token refresh-and-replay, `onAuthError` and the
    * automatic recovery, and they never hand the stream to a transport fallback; any other status
-   * is an ordinary error. Defaults to `[401, 403]`. Pass `[401]` to treat a 403
-   * as an ordinary error. Ignored by an injected `httpClient`/`sseClient`,
+   * is an ordinary error. Defaults to {@link DEFAULT_AUTH_ERROR_STATUSES}. Pass `[401]` to treat
+   * a 403 as an ordinary error. Ignored by an injected `httpClient`/`sseClient`,
    * which carry their own setting. */
   authErrorStatuses?: readonly number[];
   /** When a REST call fails with an `authErrorStatuses` status, refresh the token once (shared by
@@ -224,7 +224,11 @@ export interface ChatClientOptions {
  *   esDeveloperName,
  *   authAdapter,
  * });
- * client.addEventListener('message', (event) => console.log(event.payload));
+ * client.addEventListener('message', (event) => {
+ *   if (event.type === 'message') {
+ *     console.log(event.payload);
+ *   }
+ * });
  * await client.connect();
  * ```
  */
@@ -547,19 +551,27 @@ export class ChatClient {
   }
 
   /** Resolves a token, opens the SSE stream, and wires it into the event registry/state. Resolves
-   * only once the stream has opened (so a resolved `connect()` means "ready to receive"); rejects
-   * — after tearing the stream down and setting the connection status to `'disconnected'` — if it
-   * can't open (e.g. HTTP 401/403, a network error, or a 30s timeout) or `disconnect()` is called
-   * first (an `AbortError`). Throws if no `AuthAdapter` was supplied at construction — this is the
-   * "network call that actually needs one" the SDK-wide auth-adapter-is-optional design refers to.
+   * only once the stream has opened (so a resolved `connect()` means "ready to receive"). It
+   * rejects if the stream cannot open (for example HTTP 401/403, a network error, or a 30s
+   * timeout) or if `disconnect()` is called first (an `AbortError`). A plugin transport fallback
+   * can take over from SSE instead of a rejection when it covers the failure. In the cases that do
+   * reject, and when a plugin transport fails to connect, it tears the client down and sets the
+   * connection status to `'disconnected'` (when the client uses its built-in state adapter). It
+   * rejects before it opens a stream, and leaves the status at `'connecting'`, when there is no
+   * `AuthAdapter` and no injected `sseClient`, or when `AuthAdapter.getAccessToken()` rejects. The
+   * no-`AuthAdapter` case is the "network call that actually needs one" the SDK-wide
+   * auth-adapter-is-optional design refers to.
    *
    * After the stream drops and the SDK reconnects on its own, it resumes from the last frame's id
    * and backfills any entries missed in the meantime over REST (de-duplicated against what the
    * stream already delivered); a failed backfill is reported as a `transport:error` event.
    *
    * @returns A promise that resolves when the stream is open.
-   * @throws {Error} When no `AuthAdapter` was supplied, the stream cannot open, or `disconnect()`
-   * is called first (an `AbortError`).
+   * @throws {Error} In any of these cases:
+   * - No `AuthAdapter` was supplied at construction and no `sseClient` was injected.
+   * - `AuthAdapter.getAccessToken()` rejects. The rejection propagates unchanged.
+   * - The stream cannot open, or `disconnect()` is called first (an `AbortError`).
+   * - A plugin transport fails to connect. Its error propagates unchanged.
    */
   async connect(): Promise<void> {
     await this.connectShared();
@@ -805,7 +817,9 @@ export class ChatClient {
    * @example
    * ```ts
    * const off = client.addEventListener('conversation:closed', (event) => {
-   *   console.log('closed', event.conversationId);
+   *   if (event.type === 'conversation:closed') {
+   *     console.log('closed', event.conversationId);
+   *   }
    * });
    * ```
    */

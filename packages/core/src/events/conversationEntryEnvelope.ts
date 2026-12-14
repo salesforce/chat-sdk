@@ -17,7 +17,7 @@ import type {
  * @param conversationId - The conversation the entry belongs to.
  * @param entry - The entry as returned by `listConversationEntries`.
  * @returns The envelope to pass to `normalizeSseEnvelope`.
- * @internal Not exported from the package entry point. Use `normalizeConversationEntry`.
+ * @internal Use `normalizeConversationEntry` instead.
  */
 export function conversationEntryEnvelope(
   conversationId: ConversationId,

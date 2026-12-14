@@ -14,7 +14,7 @@
 export class CapabilitySet {
   private readonly ids: ReadonlySet<string>;
 
-  /** @param ids The capability ids to hold. */
+  /** @param ids - The capability ids to hold. */
   constructor(ids: Iterable<string>) {
     this.ids = new Set(ids);
   }
@@ -22,7 +22,7 @@ export class CapabilitySet {
   /**
    * Whether `id` is provided.
    *
-   * @param id A capability id, for example `messaging`.
+   * @param id - A capability id, for example `messaging`.
    * @returns `true` if the client provides it.
    */
   has(id: string): boolean {

@@ -85,7 +85,11 @@ export class ListenerRegistry<TClient> {
    *
    * @example
    * ```ts
-   * const off = registry.addEventListener('message', (event) => console.log(event.payload));
+   * const off = registry.addEventListener('message', (event) => {
+   *   if (event.type === 'message') {
+   *     console.log(event.payload);
+   *   }
+   * });
    * off();
    * ```
    */

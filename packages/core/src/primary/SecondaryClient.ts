@@ -61,8 +61,8 @@ export class SecondaryClient {
   private onWelcome: ((state: ChatState) => void) | undefined;
 
   /**
-   * @param endpoint The secondary's end of the link to the primary.
-   * @param options Timeout settings; see {@link SecondaryClientOptions}.
+   * @param endpoint - The secondary's end of the link to the primary.
+   * @param options - Timeout settings; see {@link SecondaryClientOptions}.
    */
   constructor(
     private readonly endpoint: PrimaryEndpoint,
@@ -118,9 +118,8 @@ export class SecondaryClient {
    * does not open any network connection.
    *
    * @returns A promise that resolves when the primary has answered.
-   * @throws Error If the primary does not answer within `connectTimeoutMs`
-   *   (`Primary did not respond to the secondary handshake.`), or if the link is closed
-   *   (`Primary link is closed.`).
+   * @throws Error If the primary does not answer within `connectTimeoutMs`, or if the link is
+   *   closed.
    */
   connect(): Promise<void> {
     if (this.closed) {
@@ -145,10 +144,10 @@ export class SecondaryClient {
    * Runs an operation on the primary by name — the built-ins' own names, or one the primary
    * registered through `servePrimary({ operations })`.
    *
-   * @param op The operation name, for example `messages.send`.
-   * @param args The arguments to pass to the operation. They must be structured-clone safe.
+   * @param op - The operation name, for example `messages.send`.
+   * @param args - The arguments to pass to the operation. They must be structured-clone safe.
    * @returns The operation's result.
-   * @throws Error If the link is closed (`Primary link is closed.`), if the primary has no such
+   * @throws Error If the link is closed, if the primary has no such
    *   operation, or with the error the operation threw on the primary. An `ApiError` or a
    *   `SendGateError` keeps its type.
    */
@@ -166,8 +165,8 @@ export class SecondaryClient {
   /**
    * Subscribes to the domain events that the primary dispatches.
    *
-   * @param matchCriteria Selects which events reach the listener.
-   * @param listener Called with each matching event.
+   * @param matchCriteria - Selects which events reach the listener.
+   * @param listener - Called with each matching event.
    * @returns A function that removes the listener.
    */
   addEventListener(matchCriteria: MatchCriteria, listener: Listener<SecondaryClient>): () => void {
@@ -214,7 +213,7 @@ export class SecondaryClient {
   }
 
   /**
-   * Closes the link. In-flight calls reject with `Primary link closed.`. Does not affect the
+   * Closes the link. In-flight calls reject because the link is closed. Does not affect the
    * primary or other secondaries. Safe to call more than once.
    */
   dispose(): void {

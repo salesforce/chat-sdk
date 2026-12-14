@@ -5,10 +5,11 @@ import { useChatClient } from './useChatClient';
 /**
  * Internal — subscribes to the active client's `StateAdapter` snapshot via `useSyncExternalStore`
  * (the correct primitive for an external mutable source; every public state-reading hook in this
- * package is a thin selector on top of this one subscription). Not exported from the package
- * entry point: every public hook narrows this to the single field it cares about.
+ * package is a thin selector on top of this one subscription). Every public hook narrows this to
+ * the single field it cares about.
  *
- * @returns The current `ChatState` snapshot. It re-renders the caller when the snapshot changes.
+ * @returns The current `ChatState` snapshot. It re-renders the caller on any `ChatState` change,
+ * even when the field a wrapping hook reads did not change.
  * @throws Error if called outside a `ChatProvider` (see `useChatClient`).
  *
  * @internal

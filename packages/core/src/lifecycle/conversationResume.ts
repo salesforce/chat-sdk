@@ -1,7 +1,7 @@
 import type { ConversationListItem, ListConversationsResponse } from '@salesforce/chat-sdk-types';
 
 /**
- * Opts {@link import('./ConversationLifecycleController').ConversationLifecycleController} into
+ * Opts {@link ConversationLifecycleController} into
  * resuming from the server on its initial bootstrap, as a client does after a page reload:
  * a continuation-token exchange, then a list of the user's open conversations, resuming the
  * stored id if it is still open and otherwise the open conversation that started last. A stored
@@ -59,7 +59,7 @@ export class ConversationResumeError extends Error {
  * @param storedConversationId - The id kept in storage, if any.
  * @returns The id to resume (`null` if none is open) and the stored id that was rejected, if the
  * server did not report it as open.
- * @internal Used by `ConversationLifecycleController`; not exported from the package entry point.
+ * @internal Used by `ConversationLifecycleController`.
  */
 export function selectResumableConversation(
   response: ListConversationsResponse,

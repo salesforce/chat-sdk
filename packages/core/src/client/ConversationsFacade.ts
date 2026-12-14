@@ -15,7 +15,11 @@ import type { HttpClient } from '../http/HttpClient';
  *
  * Every method rejects with {@link ApiError} when the service answers with a non-2xx status, with
  * `MissingAuthAdapterError` when the client has no `AuthAdapter`, and with
- * `UnsupportedCapabilityError` when the active operation set marks the call unsupported. */
+ * `UnsupportedCapabilityError` when the active operation set marks the call unsupported. A network
+ * failure rejects with the underlying `fetch` error (for example a `TypeError`), not
+ * {@link ApiError}, and a rejection from `AuthAdapter.getAccessToken()` while the client reads the
+ * token for a request propagates unchanged. If the token refresh after a 401 or 403 fails, the
+ * original {@link ApiError} is thrown instead. */
 export class ConversationsFacade {
   /**
    * @param http - The client that sends the requests.

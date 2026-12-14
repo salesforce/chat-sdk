@@ -1,6 +1,6 @@
 /**
  * HTTP statuses treated as "the access token is expired/invalid" when no `authErrorStatuses` option
- * is supplied: both 401 and 403, which is what every transport in this SDK has always reacted to.
+ * is supplied: both 401 and 403, which is what every transport in this SDK reacts to.
  * To treat only 401 that way (a 403 is then an ordinary failure), pass
  * `authErrorStatuses: [401]`.
  */

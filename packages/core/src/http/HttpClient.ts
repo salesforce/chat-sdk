@@ -109,7 +109,9 @@ export interface HttpClientOptions {
   /** Cross-cutting header hooks, applied to every request (all operations and raw `send`s) after
    * the request's own headers and before `Authorization` is set, and re-evaluated on every
    * attempt. Uniqueness of header names across providers is the caller's concern
-   * (`ChatClient` rejects clashes at construction). */
+   * (`ChatClient` rejects clashes at construction).
+   *
+   * @internal */
   requestHeaders?: readonly RequestHeaderProvider[];
 }
 
@@ -204,7 +206,7 @@ export class HttpClient {
    * runs (single-flight); cleared once it settles. */
   private refreshInFlight: Promise<void> | undefined;
 
-  /** @param options Host, auth and behavior settings; see {@link HttpClientOptions}. */
+  /** @param options - Host, auth and behavior settings; see {@link HttpClientOptions}. */
   constructor(options: HttpClientOptions) {
     this.authErrorStatuses = resolveAuthErrorStatuses(options.authErrorStatuses);
     this.replayOnAuthError = options.replayOnAuthError ?? true;
@@ -225,7 +227,7 @@ export class HttpClient {
   /**
    * Whether `name` can be called, that is, its active spec isn't `'unsupported'`.
    *
-   * @param name The operation to check.
+   * @param name - The operation to check.
    * @returns `true` if the operation can be called.
    */
   supports(name: OperationName): boolean {
@@ -236,9 +238,9 @@ export class HttpClient {
    * Runs `name` with `request`: active spec -> shared request path -> spec's `parse` (or the
    * default decoding).
    *
-   * @param name The operation to run.
-   * @param request The request for that operation (see {@link OperationMap}).
-   * @param options.signal Aborts the request and any retry wait.
+   * @param name - The operation to run.
+   * @param request - The request for that operation (see {@link OperationMap}).
+   * @param options.signal - Aborts the request and any retry wait.
    * @returns The decoded response of the operation.
    * @throws {@link UnsupportedCapabilityError} If the operation is marked `'unsupported'`.
    * @throws {@link ApiError} If the response is not 2xx.
@@ -268,10 +270,10 @@ export class HttpClient {
    * `send` (auth, retry, error mapping, header hooks) -> `spec.parse`. `name` is what header
    * hooks see as the operation.
    *
-   * @param name Name of the operation, as header hooks see it.
-   * @param spec How to build the request and parse the response.
-   * @param request The request passed to `spec.build`.
-   * @param options.signal Aborts the request and any retry wait.
+   * @param name - Name of the operation, as header hooks see it.
+   * @param spec - How to build the request and parse the response.
+   * @param request - The request passed to `spec.build`.
+   * @param options.signal - Aborts the request and any retry wait.
    * @returns The value `spec.parse` returns.
    * @throws {@link ApiError} If the response is not 2xx.
    */
@@ -300,7 +302,7 @@ export class HttpClient {
    * the final failure is thrown; 401/403 are never retried that way.
    * `request.basePath` replaces the default API base path on the same host.
    *
-   * @param request The request to send.
+   * @param request - The request to send.
    * @returns The successful (2xx) `Response`.
    * @throws {@link ApiError} If the response is not 2xx and was not recovered by a retry or a
    *   token refresh.
@@ -537,7 +539,7 @@ export class HttpClient {
    * Gets an access token for an authenticated user
    * (`POST /authorization/authenticated/access-token`). Sent without a bearer token.
    *
-   * @param request The token request.
+   * @param request - The token request.
    * @returns The access token response.
    */
   authenticatedAccessToken(request: AuthenticatedAccessTokenRequest): Promise<AccessTokenResponse> {
@@ -548,7 +550,7 @@ export class HttpClient {
    * Gets an access token for an unauthenticated user
    * (`POST /authorization/unauthenticated/access-token`). Sent without a bearer token.
    *
-   * @param request The token request.
+   * @param request - The token request.
    * @returns The access token response.
    */
   unauthenticatedAccessToken(
@@ -583,7 +585,7 @@ export class HttpClient {
   /**
    * Starts a conversation (`POST /conversation`).
    *
-   * @param request The conversation to create.
+   * @param request - The conversation to create.
    * @returns A promise that resolves when the service accepts the request.
    */
   createConversation(request: CreateConversationRequest): Promise<void> {
@@ -593,8 +595,8 @@ export class HttpClient {
   /**
    * Sends a typing indicator entry (`POST /conversation/{conversationId}/entry`).
    *
-   * @param conversationId The conversation to send it in.
-   * @param request The typing indicator entry.
+   * @param conversationId - The conversation to send it in.
+   * @param request - The typing indicator entry.
    * @returns A promise that resolves when the service accepts the request.
    */
   addTypingIndicator(
@@ -608,8 +610,8 @@ export class HttpClient {
    * Sends a message (`POST /conversation/{conversationId}/message`). The documented body limit is
    * 8KB; it is not enforced before the request is sent.
    *
-   * @param conversationId The conversation to send it in.
-   * @param request The message to send.
+   * @param conversationId - The conversation to send it in.
+   * @param request - The message to send.
    * @returns The service's response, including the conversation entries it created.
    */
   sendMessage(
@@ -624,9 +626,9 @@ export class HttpClient {
    * `messageEntry` part and `fileData` as the binary `fileData` part of a `multipart/form-data`
    * body.
    *
-   * @param conversationId The conversation to send it in.
-   * @param request The message entry that describes the file.
-   * @param fileData The file content.
+   * @param conversationId - The conversation to send it in.
+   * @param request - The message entry that describes the file.
+   * @param fileData - The file content.
    * @returns The service's response, including the conversation entries it created.
    */
   sendFile(
@@ -641,8 +643,8 @@ export class HttpClient {
    * Acknowledges conversation entries (`POST /conversation/{conversationId}/acknowledge-entries`).
    * The documented maximum for `acks` is 25 items; it is not enforced before the request is sent.
    *
-   * @param conversationId The conversation the entries belong to.
-   * @param request The acknowledgements to send.
+   * @param conversationId - The conversation the entries belong to.
+   * @param request - The acknowledgements to send.
    * @returns A promise that resolves when the service accepts the request.
    */
   acknowledgeEntries(
@@ -655,8 +657,8 @@ export class HttpClient {
   /**
    * Closes a conversation (`DELETE /conversation/{conversationId}`).
    *
-   * @param conversationId The conversation to close.
-   * @param query The `esDeveloperName` of the deployment.
+   * @param conversationId - The conversation to close.
+   * @param query - The `esDeveloperName` of the deployment.
    * @returns A promise that resolves when the conversation is closed.
    */
   closeConversation(conversationId: ConversationId, query: EsDeveloperNameQuery): Promise<void> {
@@ -666,7 +668,7 @@ export class HttpClient {
   /**
    * Gets the routing status of a conversation (`GET /conversation/{conversationId}`).
    *
-   * @param conversationId The conversation to look up.
+   * @param conversationId - The conversation to look up.
    * @returns The routing status response.
    */
   getRoutingStatus(conversationId: ConversationId): Promise<ConversationRoutingStatusResponse> {
@@ -676,8 +678,8 @@ export class HttpClient {
   /**
    * Ends the messaging session of a conversation (`DELETE /conversation/{conversationId}/session`).
    *
-   * @param conversationId The conversation whose session to end.
-   * @param query The `esDeveloperName` of the deployment.
+   * @param conversationId - The conversation whose session to end.
+   * @param query - The `esDeveloperName` of the deployment.
    * @returns A promise that resolves when the session is ended.
    */
   endSession(conversationId: ConversationId, query: EsDeveloperNameQuery): Promise<void> {
@@ -687,7 +689,7 @@ export class HttpClient {
   /**
    * Lists conversations (`GET /conversation/list`).
    *
-   * @param query Optional filters.
+   * @param query - Optional filters.
    * @returns The list response.
    */
   listConversations(query: ListConversationsQuery = {}): Promise<ListConversationsResponse> {
@@ -698,8 +700,8 @@ export class HttpClient {
    * Lists the entries of a conversation (`GET /conversation/{conversationId}/entries`). An
    * `entryTypeFilter` array is sent as a comma-joined string.
    *
-   * @param conversationId The conversation to read.
-   * @param query Optional filters and paging.
+   * @param conversationId - The conversation to read.
+   * @param query - Optional filters and paging.
    * @returns The list response.
    */
   listConversationEntries(
@@ -712,8 +714,8 @@ export class HttpClient {
   /**
    * Downloads the transcript of a conversation (`GET /conversation/{conversationId}/transcript`).
    *
-   * @param conversationId The conversation to download.
-   * @param query The `esDeveloperName` of the deployment.
+   * @param conversationId - The conversation to download.
+   * @param query - The `esDeveloperName` of the deployment.
    * @returns The transcript as a `Blob`.
    */
   getTranscript(conversationId: ConversationId, query: EsDeveloperNameQuery): Promise<Blob> {
@@ -727,7 +729,7 @@ export class HttpClient {
   /**
    * Registers a device for push notifications (`POST /notification-registration`).
    *
-   * @param request The device registration.
+   * @param request - The device registration.
    * @returns A promise that resolves when the service accepts the request.
    */
   registerDevice(request: RegisterDeviceForPushNotificationsRequest): Promise<void> {

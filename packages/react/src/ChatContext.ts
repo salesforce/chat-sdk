@@ -6,8 +6,8 @@ import type { ChatClient } from '@salesforce/chat-sdk-core';
  * outside a provider.
  *
  * Kept in its own module (no JSX) so it can be imported from both the provider and
- * `useChatClient` without pulling either into the other's module graph. Not exported from the
- * package entry point; use `useChatClient` to read it.
+ * `useChatClient` without pulling either into the other's module graph. Use `useChatClient` to
+ * read it.
  *
  * @internal
  */

@@ -7,7 +7,7 @@ export type MiddlewareNext = (event: DomainEvent) => void;
 
 /**
  * A synchronous stage in the domain-event pipeline, composed in array order between the transport
- * and the listener registry (see {@link import('../events/composeMiddleware').composeMiddleware}
+ * and the listener registry (see {@link composeMiddleware}
  * and `ChatClientOptions.middleware`). `process` may pass an event through unchanged, pass
  * a transformed event, or veto it entirely by not calling `next`.
  *
@@ -24,8 +24,8 @@ export interface MiddlewareAdapter {
    * Handles one domain event. Call `next` to continue the pipeline, with the same event or a
    * transformed one. Return without calling `next` to veto the event.
    *
-   * @param event The event as it reaches this stage.
-   * @param next Passes an event to the next stage.
+   * @param event - The event as it reaches this stage.
+   * @param next - Passes an event to the next stage.
    */
   process(event: DomainEvent, next: MiddlewareNext): void;
 }

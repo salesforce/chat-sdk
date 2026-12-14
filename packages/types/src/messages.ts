@@ -129,9 +129,9 @@ export interface StaticContentMessage {
   inReplyToMessageId?: Uuid | null;
   /** CRM records that back the attachments of the message. */
   references?: MessageReference[];
-  /** Handling hint for the message. The set of values is not documented. */
+  /** Undocumented. Observed as `null` in every sample we have. */
   customHandlingType?: string | null;
-  /** Content category of the message. The set of values is not documented. */
+  /** Undocumented. Observed as `null` in every sample we have. */
   contentCategory?: string | null;
   /** The content. Narrow on `formatType`. */
   staticContent: StaticContentPayload;

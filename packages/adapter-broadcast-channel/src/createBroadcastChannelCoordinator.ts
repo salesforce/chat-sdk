@@ -25,8 +25,9 @@ export interface BroadcastChannelCoordinatorOptions extends Omit<
   /** Where the winning conversation id is stored so every instance converges on it. Defaults to
    * `localStorage`; without any storage, `claim` simply returns the candidate. */
   storage?: ClaimStorage;
-  /** Key the claimed id is stored under. Defaults to a package-namespaced constant
-   * (`chat:claim`); include `appId` yourself if you run several apps on one origin. */
+  /** Key the claimed id is stored under. Defaults to
+   * {@link @salesforce/chat-sdk-core!DEFAULT_CONVERSATION_ID_KEY}; include `appId` yourself if
+   * you run several apps on one origin. */
   claimKey?: string;
   /** How long an instance that found nothing stored waits before trusting its own candidate, so a
    * racing instance can overwrite it. Defaults to 150ms. */

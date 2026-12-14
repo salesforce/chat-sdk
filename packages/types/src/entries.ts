@@ -156,7 +156,7 @@ export interface AcknowledgementEntryPayload {
   entryType: 'DeliveryAcknowledgement' | 'ReadAcknowledgement';
   /** The unique ID of the entry. */
   id: Uuid;
-  /** The participant that sent the acknowledgement. */
+  /** The participant that received the entry and sent this acknowledgement. */
   recipient: PublicParticipantDetails;
   /** The ID of the conversation entry that this acknowledgement is for. */
   acknowledgedConversationEntryIdentifier: Uuid;
@@ -172,7 +172,7 @@ export interface MessageEntryPayload {
   id: Uuid;
   /** The message. Narrow on `messageType`. */
   abstractMessage: AbstractMessage;
-  /** Why the service sent the message, when it says. The set of values is not documented. */
+  /** Undocumented. Observed as `null` in every captured sample. */
   messageReason?: string | null;
 }
 
@@ -287,25 +287,27 @@ export interface RoutingWorkResultEntryPayload {
   id: Uuid;
   /** The ID of the work. */
   workId?: string;
-  /** The ID of the target of the work. */
+  /** Undocumented. Inferred from the field name: the ID of the target of the work. */
   workTargetId?: string;
   /** The ID of the queue that held the work. */
   queueId?: string;
-  /** The ID of the agent session that received the work. */
+  /** Undocumented. Inferred from the field name: the ID of the agent session that received the
+   * work. It held the same value as `botId` in the captured sample. */
   agentSessionId?: string;
-  /** The ID of the bot that received the work. */
+  /** Undocumented. Inferred from the field name: the ID of the bot that received the work. It
+   * held the same value as `agentSessionId` in the captured sample. */
   botId?: string;
   /** e.g. `"Accepted"`. Not a closed enum. */
   workType?: string;
-  /** Whether the work went straight to the target. */
+  /** Undocumented. Inferred from the field name: whether the work went straight to the target. */
   isDirectWork?: boolean;
   /** The IDs of the agent groups involved. */
   agentGroupIds?: string[];
   /** Messages that describe routing errors. */
   errorMessages?: string[];
-  /** When the target accepted the work, as epoch ms. */
+  /** Undocumented. Observed as `null` in every captured sample, including accepted work. */
   acknowledgeTime?: number | null;
-  /** When the work failed, as epoch ms. */
+  /** Undocumented. Observed as `null` in every captured sample. */
   failedTime?: number | null;
   /** Whether this is the first routing or a transfer. */
   routingType?: RoutingType | null;

@@ -143,7 +143,7 @@ export interface OperationSpec<K extends OperationName> {
   /**
    * Turns the operation's request into the HTTP request to send.
    *
-   * @param request The request passed to the operation.
+   * @param request - The request passed to the operation.
    * @returns The HTTP request.
    */
   build(request: OperationMap[K]['request']): WireRequest;
@@ -171,14 +171,14 @@ export interface PluginOperationSpec<Req, Res> {
   /**
    * Turns the operation's request into the HTTP request to send.
    *
-   * @param request The request passed to the operation.
+   * @param request - The request passed to the operation.
    * @returns The HTTP request.
    */
   build(request: Req): WireRequest;
   /**
    * Decodes the successful HTTP response.
    *
-   * @param response The 2xx response.
+   * @param response - The 2xx response.
    * @returns The operation's result.
    */
   parse(response: Response): Res | Promise<Res>;
@@ -221,8 +221,8 @@ const RESPONSE_KIND: Record<OperationName, ResponseKind> = {
 /**
  * Default decoding for `name`'s response, used when its spec has no `parse`.
  *
- * @param name The operation whose response is decoded.
- * @param response The 2xx response.
+ * @param name - The operation whose response is decoded.
+ * @param response - The 2xx response.
  * @returns `undefined` for an operation with no response body, a `Blob` for `getTranscript`,
  *   otherwise the parsed JSON body.
  */

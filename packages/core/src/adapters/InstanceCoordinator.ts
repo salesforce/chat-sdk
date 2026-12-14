@@ -44,7 +44,7 @@ export class NoopInstanceCoordinator implements InstanceCoordinator {
   /**
    * Always wins the claim.
    *
-   * @param candidateConversationId The conversation id this instance proposes.
+   * @param candidateConversationId - The conversation id this instance proposes.
    * @returns `candidateConversationId`, unchanged.
    */
   claim(candidateConversationId: string): Promise<string> {

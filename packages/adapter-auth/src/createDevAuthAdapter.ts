@@ -31,7 +31,7 @@ export interface UnauthenticatedDevAuthAdapterOptions {
   mode: 'unauthenticated';
   /**
    * Messaging service host, e.g. `"xyz.my.salesforce-scrt.com"` (with or without `https://`), matching
-   * {@link import('@salesforce/chat-sdk-core').HttpClientOptions.scrtUrl}. An explicit
+   * {@link @salesforce/chat-sdk-core!HttpClientOptions.scrtUrl}. An explicit
    * `http://` prefix is preserved as-is (e.g. to target a local plaintext dev/mock server)
    * instead of being upgraded to `https://`.
    */
@@ -40,7 +40,7 @@ export interface UnauthenticatedDevAuthAdapterOptions {
   orgId: string;
   /** Embedded Service deployment API name; sent as `esDeveloperName` in the token request. */
   esDeveloperName: string;
-  /** Defaults to {@link DEFAULT_CAPABILITIES_VERSION} if omitted; see {@link import('@salesforce/chat-sdk-types').BaseAuthorizationRequest.capabilitiesVersion}. */
+  /** Defaults to {@link DEFAULT_CAPABILITIES_VERSION} if omitted; see {@link @salesforce/chat-sdk-types!BaseAuthorizationRequest.capabilitiesVersion}. */
   capabilitiesVersion?: string;
   /** Defaults to `'Web'` if omitted; the live service rejects a token request without it. */
   platform?: Platform;
@@ -69,7 +69,8 @@ export interface UnauthenticatedDevAuthAdapterOptions {
 export interface StaticDevAuthAdapterOptions {
   /** Selects this mode. */
   mode: 'staticToken';
-  /** The token that `getAccessToken()` always returns. The adapter has no other methods. */
+  /** The token that `getAccessToken()` always returns. The adapter has no other methods. A token
+   * in client code is visible to every visitor, so use a short-lived one for local work only. */
   staticToken: string;
 }
 
@@ -141,7 +142,7 @@ async function requestNoContent(
  *
  * - `'unauthenticated'`: calls Salesforce's unauthenticated access-token endpoint directly from
  *   the client (no backend involved) — matches how a real anonymous/guest end user authenticates,
- *   so it's safe to point at a real org, but see the security note above.
+ *   so it can target a real org, but only for local work: see the security note above.
  * - `'staticToken'`: skips the network and always returns a token you supply yourself, e.g. one
  *   copy-pasted from a mock server or a manually-run `authorization/authenticated/access-token`
  *   call — lets you exercise the authenticated-user flow's request/response shapes locally
@@ -169,6 +170,7 @@ async function requestNoContent(
  *
  * @example
  * ```ts
+ * // Local development only.
  * const authAdapter = createDevAuthAdapter({
  *   mode: 'unauthenticated',
  *   scrtUrl: 'xyz.my.salesforce-scrt.com',

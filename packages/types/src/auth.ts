@@ -1,6 +1,6 @@
 import type { EpochMillis, LocaleString, Uuid } from './common';
 
-/** The client platform reported when requesting an access token. Defaults to `'Web'`. */
+/** The client platform reported when requesting an access token. */
 export type Platform = 'Web' | 'Mobile';
 
 /**
@@ -32,7 +32,7 @@ export interface BaseAuthorizationRequest {
    * than a closed literal union.
    */
   capabilitiesVersion: string;
-  /** The client platform. When omitted, the service treats the client as `'Web'`. */
+  /** The client platform. `createDevAuthAdapter` sends `'Web'` when you leave it unset. */
   platform?: Platform;
   /** Client-generated device identifier; for mobile this is echoed back, for web one may be
    * server-generated if omitted. */
@@ -91,7 +91,7 @@ export interface PreChatFormField {
 export interface PreChatFormConfig {
   /** The form kind. Always `'PreChat'`. */
   formType: 'PreChat';
-  /** The context in which the form is displayed. The set of values is not documented. */
+  /** Undocumented. The context in which the form is displayed. No known values. */
   displayContext: string;
   /** The fields of the form. */
   formFields: PreChatFormField[];

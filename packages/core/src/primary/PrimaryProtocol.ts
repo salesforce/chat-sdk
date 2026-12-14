@@ -55,13 +55,13 @@ export interface PrimaryEndpoint {
   /**
    * Sends a message to the other end of the link.
    *
-   * @param message The message to send. It must be structured-clone safe.
+   * @param message - The message to send. It must be structured-clone safe.
    */
   send(message: PrimaryMessage): void;
   /**
    * Registers a listener for messages from the other end of the link.
    *
-   * @param listener Called with each message, in the order sent.
+   * @param listener - Called with each message, in the order sent.
    * @returns A function that removes the listener.
    */
   onMessage(listener: (message: PrimaryMessage) => void): () => void;
@@ -73,7 +73,7 @@ export interface PrimaryEndpoint {
  * Converts an error to a structured-clone safe form that can cross a {@link PrimaryEndpoint}.
  *
  * @internal
- * @param error The error to convert. A non-`Error` value is converted with `String()`.
+ * @param error - The error to convert. A non-`Error` value is converted with `String()`.
  * @returns The serialized error.
  */
 export function serializePrimaryError(error: unknown): SerializedPrimaryError {
@@ -107,7 +107,7 @@ export function serializePrimaryError(error: unknown): SerializedPrimaryError {
  * {@link SendGateError}, or a plain `Error` with the same `name` and `message`.
  *
  * @internal
- * @param serialized The error as received from the other end of the link.
+ * @param serialized - The error as received from the other end of the link.
  * @returns The rebuilt error.
  */
 export function deserializePrimaryError(serialized: SerializedPrimaryError): Error {

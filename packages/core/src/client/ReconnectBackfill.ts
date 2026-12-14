@@ -61,7 +61,7 @@ function entryIdentifierOf(event: DomainEvent): string | undefined {
  * frames, including streaming tokens, or an entry a backfill got to first), and {@link run} skips
  * entries the live stream already delivered.
  *
- * @internal Used by `ChatClient`; not exported from the package entry point.
+ * @internal Used by `ChatClient`.
  */
 export class ReconnectBackfill {
   private readonly options: ReconnectBackfillOptions;

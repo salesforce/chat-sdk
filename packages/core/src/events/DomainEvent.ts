@@ -137,7 +137,7 @@ export interface ConversationClosedDomainEvent extends BaseDomainEvent {
 }
 
 /**
- * Fires on any HTTP 401/403 {@link import('../http/ApiError').ApiError} or an SSE auth
+ * Fires on any HTTP 401/403 {@link ApiError} or an SSE auth
  * failure. This is the one domain event type that isn't derived from an SSE envelope — it's how
  * an `AuthAdapter` (or any listener) learns about token expiry without the SDK special-casing
  * auth errors at every call site.

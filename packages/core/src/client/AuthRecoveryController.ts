@@ -36,7 +36,7 @@ export interface AuthRecoveryControllerOptions {
    * no-op; `ChatClient` passes its registered `Logger`. */
   logger?: Logger;
   /** Statuses (HTTP `apiError.status` or SSE `code`) that count as an auth failure. Defaults to
-   * `[401, 403]`; `ChatClient` passes its own `authErrorStatuses`. */
+   * {@link DEFAULT_AUTH_ERROR_STATUSES}; `ChatClient` passes its own `authErrorStatuses`. */
   authErrorStatuses?: readonly number[];
 }
 
@@ -55,7 +55,8 @@ export interface AuthRecoveryControllerOptions {
  * failure here — and therefore discards the session — when that refresh fails or the replay is
  * rejected again.
  *
- * `ChatClient` creates and wires this controller itself, so most consumers never construct it.
+ * `ChatClient` creates and wires this controller itself. Applications normally do not construct it
+ * directly.
  */
 export class AuthRecoveryController {
   private readonly options: AuthRecoveryControllerOptions;

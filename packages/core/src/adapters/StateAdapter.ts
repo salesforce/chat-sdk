@@ -26,15 +26,17 @@ export interface ChatStateMessage {
   /** The message content, as carried by the `Message` conversation entry. */
   payload: MessageEntryPayload;
   /** Local wall-clock time (epoch milliseconds) at which this client created or received the
-   * message. Use {@link timestamp} to display when the server received it. */
+   * message. Use {@link timestamp} to display when the message arrived. */
   receivedAt: number;
-  /** Server-side arrival time (`sourceEnvelope.conversationEntry.transcriptedTimestamp`), for
-   * display — unlike `receivedAt`, this survives continuity replay unchanged, so a message
-   * restored from a stale local cache still shows when it actually arrived rather than "now".
-   * For a streamed message this is set once from the first token and left untouched until the
-   * final `Message` entry replaces the placeholder outright. Absent for messages this SDK
-   * synthesized locally without a server envelope (e.g. immediately after `MessagesFacade.send()`,
-   * before any server echo arrives). */
+  /** Arrival time (`sourceEnvelope.conversationEntry.transcriptedTimestamp`), for display. For a
+   * message from the stream, this is the server-side arrival time. For a message this client sent,
+   * it is the client send time (`clientTimestamp`) that the service echoes in its acknowledgement
+   * (`buildSentMessageEvent` copies it into `transcriptedTimestamp`), set before any server echo
+   * arrives. Unlike `receivedAt`, it survives continuity replay unchanged, so a message restored
+   * from a stale local cache still shows when it actually arrived rather than "now". For a
+   * streamed message it is set once from the first token and left untouched until the final
+   * `Message` entry replaces the placeholder outright. Absent when the event carried no
+   * envelope. */
   timestamp?: EpochMillis;
   /** Who sent this message, when known — populated from the domain event's
    * `sourceEnvelope.conversationEntry.sender` (present for every SSE-derived message, and
@@ -95,12 +97,14 @@ export interface ChatState {
  * interface to plug into a host application's own store instead.
  */
 export interface StateAdapter {
-  /** Returns the current {@link ChatState}. The reference changes only when the state changes. */
+  /** Returns the current snapshot. Must return the same object until the state changes, because
+   * React's `useSyncExternalStore` (used by `@salesforce/chat-sdk-react`) relies on a stable
+   * reference. */
   getSnapshot(): ChatState;
   /**
    * Registers a listener that is called with the new state after each change.
    *
-   * @param listener Called with the new {@link ChatState}.
+   * @param listener - Called with the new {@link ChatState}.
    * @returns A function that removes the listener.
    */
   subscribe(listener: (state: ChatState) => void): () => void;

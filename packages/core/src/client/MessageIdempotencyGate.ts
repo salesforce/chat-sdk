@@ -35,7 +35,7 @@ export interface MessageIdempotencyGateOptions {
  * Memory is bounded to the most recent keys (oldest evicted first). `auth:sessionDiscarded` resets
  * the set, like the rest of the client's per-session bookkeeping.
  *
- * @internal Used by `ChatClient`; not exported from the package entry point.
+ * @internal Used by `ChatClient`.
  */
 export class MessageIdempotencyGate {
   private readonly maxSeenMessages: number;

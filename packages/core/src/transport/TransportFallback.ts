@@ -32,7 +32,7 @@ export interface FallbackTransportContext {
    * `frame.id`, discards heartbeat names, runs plugin `sse` handlers, normalizes built-in names,
    * drops entries already delivered and reports unknown names as `sse:unrecognizedEvent`.
    *
-   * @param frame The frame as the transport received it.
+   * @param frame - The frame as the transport received it.
    */
   deliver(frame: TransportFrame): void;
   /**
@@ -45,7 +45,7 @@ export interface FallbackTransportContext {
   /**
    * Advances the resume cursor without delivering a frame (e.g. a batch-level cursor).
    *
-   * @param id The new cursor.
+   * @param id - The new cursor.
    */
   setLastEventId(id: string): void;
   /** Call after recovering from a failure; the client backfills entries missed meanwhile over
@@ -56,7 +56,7 @@ export interface FallbackTransportContext {
    * from the plugin's own authenticated requests are already reported (and recovered) by the
    * client, so a transport need not report them again.
    *
-   * @param error The failure to report.
+   * @param error - The failure to report.
    */
   reportError(error: FallbackTransportError): void;
 }
@@ -87,7 +87,7 @@ export interface TransportFallback {
    * `connect()` may return a promise; `ChatClient.connect()` awaits it and, if it rejects,
    * disconnects and rethrows. Deliver everything through `ctx`.
    *
-   * @param ctx The context to deliver frames and report errors through.
+   * @param ctx - The context to deliver frames and report errors through.
    * @returns The transport, not yet connected.
    */
   create(ctx: FallbackTransportContext): SseClientLike;
@@ -105,7 +105,7 @@ export interface TransportFallback {
   /** Called when the client switches to the fallback because SSE failed (not when
    * `preferFallback()` chose it), with the SSE failure. Use it to persist the preference.
    *
-   * @param reason The SSE failure that caused the switch.
+   * @param reason - The SSE failure that caused the switch.
    */
   onFallback?(reason: Error): void;
 }

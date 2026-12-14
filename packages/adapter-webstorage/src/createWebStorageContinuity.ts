@@ -54,7 +54,8 @@ export interface WebStorageContinuityOptions {
 /** The object {@link createWebStorageContinuity} returns: a middleware that persists events,
  * a `replay` function and a `clear` function. */
 export interface WebStorageContinuity {
-  /** Persists every state-affecting domain event it observes, then always passes it through
+  /** Persists each domain event it observes whose type is on the persisted list (see
+   * {@link createWebStorageContinuity}), then always passes every event through
    * unchanged — persistence never vetoes. Place anywhere in `ChatClientOptions.middleware`;
    * ordering relative to other middleware only matters if another stage also inspects/transforms
    * these same events. */
@@ -123,9 +124,15 @@ async function writeLog(store: AsyncKeyValueStore, key: string, log: DomainEvent
  * or in a Redux store), while the `DomainEvent` stream feeding all of them is the one
  * shape-agnostic layer this adapter can persist and replay against.
  *
- * Only events that affect chat state and carry a `conversationEntry.identifier` are persisted;
- * events from plugins are not. Storage errors (a full quota, blocked access, corrupt data) never
- * throw: a failed write is skipped and an unreadable log is treated as empty.
+ * Only events of these types are persisted, and only when they carry a
+ * `conversationEntry.identifier`: `message`, `streaming:token`, `typing:started`,
+ * `typing:stopped`, `participant:changed`, `conversation:closed`, `session:statusChanged`,
+ * `delivery:ack`, `read:ack`, `queue:position` and `routing:result`. Other events are not
+ * persisted, including events from plugins. Storage errors (a full quota, blocked access, corrupt
+ * data) never throw from persist, replay or clear: a failed write is skipped, an unreadable log is
+ * treated as empty and a failed clear is ignored. Construction can still throw. With the
+ * `'localstorage'` or `'sessionstorage'` backend, reading `globalThis.localStorage` or
+ * `globalThis.sessionStorage` throws when the browser blocks storage.
  *
  * @param options - Backend, key and size settings. All fields have defaults.
  * @returns The persisting `middleware`, plus `replay` and `clear`.

@@ -13,14 +13,16 @@ export class InMemoryStateAdapter implements StateAdapter {
   private readonly slices: readonly AnyStateSlice[];
   private readonly listeners = new Set<(state: ChatState) => void>();
 
-  /** @param options.slices Plugin state slices to compose under `ChatState.ext` (see
+  /** @param options.slices - Plugin state slices to compose under `ChatState.ext` (see
    * {@link reduceChatState}); none by default, leaving `ext` as `{}`. */
   constructor(options: { slices?: readonly AnyStateSlice[] } = {}) {
     this.slices = options.slices ?? [];
     this.state = createInitialChatState(this.slices);
   }
 
-  /** Returns the current {@link ChatState}. The reference changes only when the state changes. */
+  /** Returns the current snapshot. Returns the same object until the state changes, because
+   * React's `useSyncExternalStore` (used by `@salesforce/chat-sdk-react`) relies on a stable
+   * reference. */
   getSnapshot(): ChatState {
     return this.state;
   }
@@ -28,7 +30,7 @@ export class InMemoryStateAdapter implements StateAdapter {
   /**
    * Registers a listener that is called with the new state after each change.
    *
-   * @param listener Called with the new {@link ChatState}.
+   * @param listener - Called with the new {@link ChatState}.
    * @returns A function that removes the listener.
    */
   subscribe(listener: (state: ChatState) => void): () => void {
@@ -43,7 +45,7 @@ export class InMemoryStateAdapter implements StateAdapter {
    * `connect()`/`disconnect()` rather than deriving the status from a domain event, since
    * connection lifecycle isn't itself modeled as an SSE entry type.
    *
-   * @param status The new connection status.
+   * @param status - The new connection status.
    */
   setConnectionStatus(status: ConnectionStatus): void {
     this.update({ ...this.state, connectionStatus: status });
@@ -57,7 +59,7 @@ export class InMemoryStateAdapter implements StateAdapter {
    * stateAdapter.handleDomainEvent(event))` so this adapter stays a plain consumer of the same
    * event registry every other listener uses.
    *
-   * @param event The domain event to apply.
+   * @param event - The domain event to apply.
    */
   handleDomainEvent(event: DomainEvent): void {
     const next = reduceChatState(this.state, event, {

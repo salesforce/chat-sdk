@@ -46,8 +46,8 @@ export interface RequestHeaderProvider extends RequestHeaderContribution {
  */
 export class UndeclaredRequestHeaderError extends Error {
   /**
-   * @param plugin Name of the plugin whose hook returned the header.
-   * @param header The header name that is missing from `names`.
+   * @param plugin - Name of the plugin whose hook returned the header.
+   * @param header - The header name that is missing from `names`.
    */
   constructor(plugin: string, header: string) {
     super(

@@ -1,7 +1,7 @@
 import type { JsonValue } from '@salesforce/chat-sdk-types';
 
 /**
- * Thrown by {@link import('./HttpClient').HttpClient} for any non-2xx REST response. The API
+ * Thrown by {@link HttpClient} for any non-2xx REST response. The API
  * reference documents status codes per-endpoint but publishes no universal JSON error-envelope
  * schema, so the raw body is always captured as text; `bodyJson` is populated on a best-effort
  * basis (`JSON.parse` succeeds) so callers that *do* get a JSON error body from a given endpoint
@@ -20,10 +20,10 @@ export class ApiError extends Error {
   readonly bodyJson: JsonValue | null;
 
   /**
-   * @param params.status HTTP status code of the response.
-   * @param params.endpoint Path of the request, relative to the API base path.
-   * @param params.method HTTP method of the request.
-   * @param params.body Raw response body, or `null` when there is none.
+   * @param params.status - HTTP status code of the response.
+   * @param params.endpoint - Path of the request, relative to the API base path.
+   * @param params.method - HTTP method of the request.
+   * @param params.body - Raw response body, or `null` when there is none.
    */
   constructor(params: { status: number; endpoint: string; method: string; body: string | null }) {
     super(`${params.method} ${params.endpoint} failed with status ${params.status}`);
@@ -69,12 +69,12 @@ function parseJsonOpportunistically(body: string | null): JsonValue | null {
 }
 
 /**
- * Thrown when a request that requires bearer auth is made on an {@link import('./HttpClient').HttpClient}
+ * Thrown when a request that requires bearer auth is made on an {@link HttpClient}
  * constructed without an `AuthAdapter`. Deliberately distinct from {@link ApiError} — this is a
  * client-side usage error raised before any network call is attempted, not a mapped HTTP response.
  */
 export class MissingAuthAdapterError extends Error {
-  /** @param endpoint The method and path of the request, for example `POST /conversation`. */
+  /** @param endpoint - The method and path of the request, for example `POST /conversation`. */
   constructor(endpoint: string) {
     super(
       `Cannot call ${endpoint}: this HttpClient was constructed without an AuthAdapter, but ` +
@@ -93,7 +93,7 @@ export class UnsupportedCapabilityError extends Error {
   /** Name of the unsupported operation. */
   readonly operation: string;
 
-  /** @param operation Name of the operation that the active operation set marks unsupported. */
+  /** @param operation - Name of the operation that the active operation set marks unsupported. */
   constructor(operation: string) {
     super(`Operation "${operation}" is not supported by this client's active operation set.`);
     this.name = 'UnsupportedCapabilityError';

@@ -20,5 +20,12 @@ export type MiddlewareNext = (event: DomainEvent) => void;
  * responsibility, not something this pipeline enforces.
  */
 export interface MiddlewareAdapter {
+  /**
+   * Handles one domain event. Call `next` to continue the pipeline, with the same event or a
+   * transformed one. Return without calling `next` to veto the event.
+   *
+   * @param event The event as it reaches this stage.
+   * @param next Passes an event to the next stage.
+   */
   process(event: DomainEvent, next: MiddlewareNext): void;
 }

@@ -29,9 +29,11 @@ function isPresenceMessage(data: unknown): data is PresencePing | PresencePong {
   );
 }
 
+/** Options for {@link createBroadcastChannelSync}. */
 export interface BroadcastChannelSyncOptions {
-  /** Defaults to a package-namespaced constant. Tabs only sync with others using the same name —
-   * override if a host page runs multiple independent conversations that shouldn't cross-talk. */
+  /** Defaults to a package-namespaced constant (`chat:continuity`). Tabs only sync with others
+   * using the same name — override if a host page runs multiple independent conversations that
+   * shouldn't cross-talk. */
   channelName?: string;
   /** Appended to `channelName` so tabs only sync with others built from the same app instance —
    * without this, two unrelated apps built on this SDK and open in tabs on the same origin would
@@ -41,11 +43,13 @@ export interface BroadcastChannelSyncOptions {
   /** Invoked with every event received from another tab, so the caller can feed it into the same
    * path a locally-originated event would take — typically `client.dispatch`. */
   dispatch: (event: DomainEvent) => void;
-  /** Caps how many recently-seen dedup keys (message ids / entry identifiers) are remembered; oldest are evicted
-   * first once exceeded. Defaults to 500. */
+  /** Caps how many recently-seen dedup keys (message ids / entry identifiers) are remembered;
+   * oldest are evicted first once exceeded. Defaults to 500. */
   maxSeen?: number;
 }
 
+/** The object {@link createBroadcastChannelSync} returns: a middleware, a presence check and a
+ * close function. */
 export interface BroadcastChannelSync {
   /**
    * On each event, dedupes against recently-seen keys (`abstractMessage.id` per conversation for
@@ -64,6 +68,10 @@ export interface BroadcastChannelSync {
    * between peers, just "did anyone answer." Intended for a one-shot check on restore (e.g.
    * "should I reconcile against the server, or is another tab already keeping this conversation
    * fresh") rather than continuous presence tracking.
+   *
+   * @param timeoutMs - How long to wait for an answer, in milliseconds. Defaults to 200.
+   * @returns `true` if another tab answered in time. `false` if none did, or if the environment
+   * has no `BroadcastChannel`.
    */
   hasOtherTabs(timeoutMs?: number): Promise<boolean>;
   /** Closes the underlying `BroadcastChannel`. No-op if the environment doesn't support it. */
@@ -96,6 +104,16 @@ function dedupKey(event: DomainEvent): string | undefined {
  * per-tab rather than centralizing it in one "leader" tab). This adapter's job is narrower:
  * dedupe the resulting duplicate deliveries and sync locally-originated state (e.g. optimistic
  * sends, composer drafts) that never travels over SSE at all.
+ *
+ * Without `BroadcastChannel` support (for example during server-side rendering) the middleware
+ * passes every event through and `hasOtherTabs` resolves `false`.
+ *
+ * @param options - `dispatch` is required. `channelName`, `appId` and `maxSeen` are optional.
+ * @returns The middleware, a presence check (`hasOtherTabs`) and a `close` function.
+ * @example
+ * ```ts
+ * const sync = createBroadcastChannelSync({ dispatch: (event) => client.dispatch(event) });
+ * ```
  */
 export function createBroadcastChannelSync(
   options: BroadcastChannelSyncOptions,

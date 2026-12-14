@@ -12,11 +12,12 @@ import type { DomainEvent } from '../events/DomainEvent';
 import type { HttpClient } from '../http/HttpClient';
 import { OpenSendGate, type SendGate, type SendGateRunOptions } from './SendGate';
 
+/** Which typing indicator `sendTypingIndicator` reports: the user started or stopped typing. */
 type TypingIndicatorKind = 'started' | 'stopped';
 
-/** Attributed to every message this client itself sends. The 202 ack never echoes back the
- * sender's real `subject`, and no current consumer compares this subject against anything else —
- * it only needs `role: 'EndUser'` to mark the message as end-user-authored. */
+/** The sender attached to every message this client itself sends. The 202 ack never echoes back
+ * the sender's real `subject`, and no current consumer compares this subject against anything
+ * else — it only needs `role: 'EndUser'` to mark the message as end-user-authored. */
 export const LOCAL_SENDER: PublicParticipantDetails = {
   role: 'EndUser',
   appType: 'iamessage',
@@ -32,12 +33,19 @@ export const LOCAL_SENDER: PublicParticipantDetails = {
  * `MessageIdempotencyGate` drops whichever of the two arrives second. `ack.id` (the
  * server-assigned transcript entry id from the 202 response) is used as
  * `conversationEntry.identifier` so `adapter-webstorage`'s persistence gate, which is keyed on that
- * field, treats this exactly like a real entry. `channelPlatformKey`/`channelAddressIdentifier` aren't returned by the send response
- * and nothing currently reads them for a locally-sent message, so they're left blank.
+ * field, treats this exactly like a real entry. `channelPlatformKey`/`channelAddressIdentifier`
+ * aren't returned by the send response and nothing currently reads them for a locally-sent
+ * message, so they're left blank.
  *
  * Exported for plugins that send a message by some other route than `messages.send` (for example
  * over a media connection) and want the same optimistic event, so the idempotency gate de-duplicates
  * it against the server's echo. Pass the same `message.id` the echo will carry.
+ *
+ * @param conversationId - The conversation the message was sent to.
+ * @param ack - The first entry of the service's 202 response. `ack.id` becomes the entry
+ * identifier, and `ack.clientTimestamp` the timestamps.
+ * @param message - The outbound message that was sent.
+ * @returns A `message` domain event. Pass it to `client.dispatch`.
  */
 export function buildSentMessageEvent(
   conversationId: ConversationId,
@@ -75,8 +83,20 @@ export function buildSentMessageEvent(
 }
 
 /** `client.messages.*` — thin pass-through to {@link HttpClient}'s message-related methods, plus
- * the `esDeveloperName` this client was constructed with. */
+ * the `esDeveloperName` this client was constructed with. `ChatClient` creates it; read it from
+ * `client.messages`.
+ *
+ * Unless a method says otherwise, it rejects with {@link ApiError} when the service answers with a
+ * non-2xx status, with `MissingAuthAdapterError` when the client has no `AuthAdapter`, and with
+ * `UnsupportedCapabilityError` when the active operation set marks the call unsupported. */
 export class MessagesFacade {
+  /**
+   * @param http - The client that sends the requests.
+   * @param esDeveloperName - The embedded service developer name added to each send request.
+   * @param dispatch - Receives the event synthesized for a successful `send`.
+   * @param gate - Decides when a send may go out. Defaults to an {@link OpenSendGate}, which sends
+   * at once; `ChatClient` passes its own gate.
+   */
   constructor(
     private readonly http: HttpClient,
     private readonly esDeveloperName: string,
@@ -90,6 +110,33 @@ export class MessagesFacade {
     return this.gate.cancel(conversationId, messageId);
   }
 
+  /**
+   * Sends a message (text, a choice response or a form response) in a conversation. The send
+   * first passes the send gate, which may hold it until the conversation is open for sending.
+   * When the service accepts the message, the client dispatches a local `message` event for it,
+   * so `client.state` shows the message without waiting for the stream.
+   *
+   * @param conversationId - The conversation to send to.
+   * @param request - The send request. `esDeveloperName` is added for you. `request.message.id`
+   * is the id the gate uses for {@link MessagesFacade.cancel}.
+   * @param options - Optional `signal` that aborts a send still held by the gate.
+   * @returns The service's 202 response, with one acknowledgement per entry.
+   * @throws {SendGateError} When the gate refuses or drops the send. The `reason` says why.
+   * @throws {ApiError} When the service refuses the send. `isConversationClosed` is true for a
+   * send to a closed conversation.
+   *
+   * @example
+   * ```ts
+   * const id = crypto.randomUUID();
+   * await client.messages.send(conversationId, {
+   *   message: {
+   *     id,
+   *     messageType: 'StaticContentMessage',
+   *     staticContent: { formatType: 'Text', text: 'Hello' },
+   *   },
+   * });
+   * ```
+   */
   async send(
     conversationId: ConversationId,
     request: Omit<SendMessageRequest, 'esDeveloperName'>,
@@ -113,6 +160,19 @@ export class MessagesFacade {
     );
   }
 
+  /**
+   * Sends a file message as a `multipart/form-data` request. The send passes the send gate like
+   * {@link MessagesFacade.send}. Unlike `send`, it does not dispatch a local `message` event, so
+   * the message reaches `client.state` through the stream.
+   *
+   * @param conversationId - The conversation to send to.
+   * @param request - The `messageEntry` part of the request. `esDeveloperName` is added for you.
+   * @param fileData - The file content.
+   * @param options - Optional `signal` that aborts a send still held by the gate.
+   * @returns The service's 202 response, with one acknowledgement per entry.
+   * @throws {SendGateError} When the gate refuses or drops the send. The `reason` says why.
+   * @throws {ApiError} When the service refuses the send.
+   */
   sendFile(
     conversationId: ConversationId,
     request: Omit<SendFileRequest, 'esDeveloperName'>,
@@ -132,6 +192,16 @@ export class MessagesFacade {
     );
   }
 
+  /**
+   * Tells the service that the end user started or stopped typing. This call does not pass
+   * through the send gate.
+   *
+   * @param conversationId - The conversation the user is typing in.
+   * @param kind - `'started'` or `'stopped'`.
+   * @param id - A client-generated id for this indicator entry.
+   * @returns A promise that resolves when the service accepts the indicator.
+   * @throws {ApiError} When the service refuses the request.
+   */
   sendTypingIndicator(
     conversationId: ConversationId,
     kind: TypingIndicatorKind,
@@ -143,6 +213,15 @@ export class MessagesFacade {
     });
   }
 
+  /**
+   * Sends delivery acknowledgements or read receipts for entries of a conversation.
+   *
+   * @param conversationId - The conversation the entries belong to.
+   * @param request - The acknowledgements. The service allows at most 25 in `acks`; the client
+   * does not check this.
+   * @returns A promise that resolves when the service accepts the request.
+   * @throws {ApiError} When the service refuses the request.
+   */
   acknowledge(conversationId: ConversationId, request: AcknowledgeEntriesRequest): Promise<void> {
     return this.http.acknowledgeEntries(conversationId, request);
   }

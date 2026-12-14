@@ -13,7 +13,9 @@ function buildStore(registry: SliceRegistry) {
  * `store.dispatch` against it without re-deriving the shape. */
 export type ChatStore = ReturnType<typeof buildStore>;
 
+/** The value {@link configureChatStore} returns. */
 export interface ConfigureChatStoreResult {
+  /** The Redux store, with the chat reducer mounted at `state.chat`. */
   store: ChatStore;
   /** Ready to pass straight to `new ChatClient({ ..., stateAdapter: adapter })`; also
    * exposes `handleDomainEvent`/`setConnectionStatus` for wiring it up (see
@@ -38,6 +40,9 @@ export interface ConfigureChatStoreResult {
  *
  * A consumer with their own store should instead mount `chatReducer` themselves and call
  * `createReduxStateAdapter` directly.
+ *
+ * @param options - Optional. `slices` pre-registers plugin state slices.
+ * @returns The `store` and a matching `adapter`.
  */
 export function configureChatStore(
   options: { slices?: readonly AnyStateSlice[] } = {},

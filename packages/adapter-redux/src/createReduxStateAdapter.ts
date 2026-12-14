@@ -21,6 +21,7 @@ export type MinimalStore<S> = Pick<Store<S>, 'dispatch' | 'subscribe' | 'getStat
 
 /** Options for the "host store mounts `chatReducer` somewhere other than `state.chat`" case. */
 export interface CreateReduxStateAdapterOptions<S> {
+  /** The host's Redux store. Only `dispatch`, `subscribe` and `getState` are used. */
   store: MinimalStore<S>;
   /** Selects this package's slice state out of the host's root state. */
   selectChatState: (state: S) => ChatState;
@@ -36,7 +37,8 @@ export interface ReduxStateAdapter extends StateAdapter {
   /** Dispatches `event` into the slice, where core's `reduceChatState` applies it. Not auto-wired by
    * `ChatClient` for adapters supplied via `stateAdapter` (only its own built-in
    * `InMemoryStateAdapter` gets that treatment) — register this yourself via
-   * `client.addEventListener({ predicate: () => true }, (event) => adapter.handleDomainEvent(event))`. */
+   * `client.addEventListener({ predicate: () => true }, (event) => adapter.handleDomainEvent(event))`.
+   * It skips events that core's reducer ignores, unless plugin state slices are registered. */
   handleDomainEvent(event: DomainEvent): void;
   /** Dispatches a connection-status change. Call this around `connect()`/`disconnect()` the same
    * way `ChatClient` does internally for its default adapter — connection lifecycle isn't
@@ -48,8 +50,12 @@ export interface ReduxStateAdapter extends StateAdapter {
    * event — so the new conversation doesn't render on top of the old one's leftover messages. */
   resetConversation(): void;
   /** Called by `ChatClient` with its plugins' state slices when this adapter is passed as
-   * `stateAdapter`. Adds them to the reducer's registry and seeds their `ext` entries. Throws if
-   * the adapter wasn't built with a {@link SliceRegistry}. */
+   * `stateAdapter`. Adds them to the reducer's registry and seeds their `ext` entries. Registering
+   * the same slice again changes nothing. An empty array does nothing.
+   *
+   * @param slices - The plugin state slices to add.
+   * @throws Error if the adapter wasn't built with a {@link SliceRegistry}, or if a different
+   * slice already uses the same `key` and the new slice does not set `override: true`. */
   registerSlices(slices: readonly AnyStateSlice[]): void;
 }
 
@@ -139,14 +145,33 @@ function buildAdapter<S>(
  * Builds a {@link StateAdapter} (plus a couple of Redux-specific extras — see
  * {@link ReduxStateAdapter}) backed by dispatching `chatSlice` actions into a Redux store.
  *
- * Accepts either a bare store whose state exposes `chat: ChatState` (the shape
- * `configureChatStore` produces), or `{ store, selectChatState }` for a host store that mounts
- * the slice elsewhere.
+ * This overload takes a bare store whose state exposes `chat: ChatState` (the shape
+ * `configureChatStore` produces). The adapter's `getSnapshot` returns that `ChatState`, and
+ * `subscribe` notifies listeners only when it changes by reference.
+ *
+ * @param store - A Redux store whose state has a `chat` key.
+ * @param options - Optional. Set `sliceRegistry` to accept plugin state slices.
+ * @returns A {@link ReduxStateAdapter}.
  */
 export function createReduxStateAdapter(
   store: MinimalStore<RootStateWithChat>,
   options?: { sliceRegistry?: SliceRegistry },
 ): ReduxStateAdapter;
+/**
+ * Builds a {@link ReduxStateAdapter} for a host store that mounts `chatReducer` somewhere other
+ * than `state.chat`.
+ *
+ * @param options - The store, a selector for the chat slice state, and an optional
+ * `sliceRegistry`.
+ * @returns A {@link ReduxStateAdapter}.
+ * @example
+ * ```ts
+ * const adapter = createReduxStateAdapter({
+ *   store,
+ *   selectChatState: (state) => state.support.chat,
+ * });
+ * ```
+ */
 export function createReduxStateAdapter<S>(
   options: CreateReduxStateAdapterOptions<S>,
 ): ReduxStateAdapter;

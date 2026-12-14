@@ -3,16 +3,28 @@ import type { DomainEvent } from '../events/DomainEvent';
 import { ApiError } from '../http/ApiError';
 import { SendGateError, type SendGateRejection } from '../client/SendGate';
 
-/** Error as it crosses a {@link PrimaryEndpoint} (structured-clone safe). */
+/**
+ * Error as it crosses a {@link PrimaryEndpoint} (structured-clone safe). An {@link ApiError} and a
+ * {@link SendGateError} keep their extra fields; any other error keeps only `name` and `message`.
+ */
 export interface SerializedPrimaryError {
+  /** The error's `name`, for example `ApiError`. */
   name: string;
+  /** The error's `message`. */
   message: string;
+  /** `ApiError.status`. Set for an `ApiError` only. */
   status?: number;
+  /** `ApiError.endpoint`. Set for an `ApiError` only. */
   endpoint?: string;
+  /** `ApiError.method`. Set for an `ApiError` only. */
   method?: string;
+  /** `ApiError.body`. Set for an `ApiError` only. */
   body?: string | null;
+  /** `SendGateError.reason`. Set for a `SendGateError` only. */
   reason?: SendGateRejection;
+  /** `SendGateError.conversationId`. Set for a `SendGateError` only. */
   conversationId?: string;
+  /** `SendGateError.messageId`. Set for a `SendGateError` only. */
   messageId?: string;
 }
 
@@ -40,13 +52,30 @@ export type PrimaryMessage =
  * HTTP. Messages must be delivered in order.
  */
 export interface PrimaryEndpoint {
+  /**
+   * Sends a message to the other end of the link.
+   *
+   * @param message The message to send. It must be structured-clone safe.
+   */
   send(message: PrimaryMessage): void;
-  /** Returns an unsubscribe function. */
+  /**
+   * Registers a listener for messages from the other end of the link.
+   *
+   * @param listener Called with each message, in the order sent.
+   * @returns A function that removes the listener.
+   */
   onMessage(listener: (message: PrimaryMessage) => void): () => void;
   /** Releases the link. Safe to call more than once. */
   close(): void;
 }
 
+/**
+ * Converts an error to a structured-clone safe form that can cross a {@link PrimaryEndpoint}.
+ *
+ * @internal
+ * @param error The error to convert. A non-`Error` value is converted with `String()`.
+ * @returns The serialized error.
+ */
 export function serializePrimaryError(error: unknown): SerializedPrimaryError {
   if (error instanceof ApiError) {
     return {
@@ -73,7 +102,14 @@ export function serializePrimaryError(error: unknown): SerializedPrimaryError {
   return { name: 'Error', message: String(error) };
 }
 
-/** Rebuilds the error type the caller would have seen on the primary itself. */
+/**
+ * Rebuilds the error type the caller would have seen on the primary itself: an {@link ApiError}, a
+ * {@link SendGateError}, or a plain `Error` with the same `name` and `message`.
+ *
+ * @internal
+ * @param serialized The error as received from the other end of the link.
+ * @returns The rebuilt error.
+ */
 export function deserializePrimaryError(serialized: SerializedPrimaryError): Error {
   if (serialized.name === 'ApiError' && serialized.status !== undefined) {
     return new ApiError({

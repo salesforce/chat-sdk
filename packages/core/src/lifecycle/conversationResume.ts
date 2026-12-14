@@ -2,7 +2,7 @@ import type { ConversationListItem, ListConversationsResponse } from '@salesforc
 
 /**
  * Opts {@link import('./ConversationLifecycleController').ConversationLifecycleController} into
- * resuming from the server on its initial bootstrap, the way the ECv2 client does after a reload:
+ * resuming from the server on its initial bootstrap, as a client does after a page reload:
  * a continuation-token exchange, then a list of the user's open conversations, resuming the
  * stored id if it is still open and otherwise the open conversation that started last. A stored
  * id the server no longer reports as open is dropped, never resumed. Pass `{}` for the defaults.
@@ -40,6 +40,9 @@ export interface ConversationResumeResult {
 /** The bootstrap failed because the open conversations could not be listed. Reported as the
  * snapshot's `error` (status `'error'`); `start()` retries the whole bootstrap. */
 export class ConversationResumeError extends Error {
+  /**
+   * @param cause - The error raised while listing the open conversations.
+   */
   constructor(cause: unknown) {
     super('Could not list open conversations to resume.', { cause });
     this.name = 'ConversationResumeError';
@@ -48,9 +51,15 @@ export class ConversationResumeError extends Error {
 
 /**
  * Picks the conversation to resume from a list response. Nothing counts as open unless the
- * response reports at least one open conversation (ECv2 gates on the same count). Prefers
+ * response reports at least one open conversation. Prefers
  * `storedConversationId` while it is open, so instances that already share it stay on it; otherwise
- * takes the open conversation with the latest `startTimestamp`, as ECv2 does.
+ * takes the open conversation with the latest `startTimestamp`.
+ *
+ * @param response - The result of listing the user's conversations.
+ * @param storedConversationId - The id kept in storage, if any.
+ * @returns The id to resume (`null` if none is open) and the stored id that was rejected, if the
+ * server did not report it as open.
+ * @internal Used by `ConversationLifecycleController`; not exported from the package entry point.
  */
 export function selectResumableConversation(
   response: ListConversationsResponse,

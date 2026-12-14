@@ -11,6 +11,19 @@ import type { MiddlewareAdapter } from '../adapters/MiddlewareAdapter';
  * listener: the error is reported via `onError` (default a no-op; `ChatClient` wires this to its
  * registered `Logger`) and the chain stops for that event — a thrown middleware is treated as an
  * implicit veto rather than propagating and killing dispatch for every other consumer.
+ *
+ * @param middleware - The stages, in the order they run.
+ * @param terminal - Called with the event when every stage calls `next`.
+ * @param onError - Called with the error and the event when a stage throws.
+ * @returns A function that sends an event through the whole chain.
+ *
+ * @example
+ * ```ts
+ * const dispatch = composeMiddleware(
+ *   [{ process: (event, next) => (event.type === 'unknown' ? undefined : next(event)) }],
+ *   (event) => console.log(event.type),
+ * );
+ * ```
  */
 export function composeMiddleware(
   middleware: MiddlewareAdapter[],

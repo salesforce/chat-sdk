@@ -24,6 +24,7 @@ export interface RestAuthAdapterResponse {
   lastEventId?: string;
 }
 
+/** Options for {@link createRestAuthAdapter}. Only `tokenEndpoint` is required. */
 export interface RestAuthAdapterOptions {
   /**
    * URL on the consumer's own backend that mints/returns a fresh access token. Called with
@@ -157,6 +158,27 @@ async function fetchAccessToken(
  * `continuationEndpoint` is configured) to force the next `getAccessToken()` to return a fresh
  * token. This mirrors how `SseClient` already reacts to a `transport:error`-worthy auth failure —
  * it prefers `continuation()` and falls back to a plain `getAccessToken()` otherwise.
+ *
+ * @param options - The backend endpoints and optional fetch, logging and callback settings.
+ * @returns An `AuthAdapter`. Its methods behave as follows.
+ * - `getAccessToken()` returns the cached token, or fetches one from `tokenEndpoint`. Concurrent
+ *   calls share one request. It rejects with an `ApiError` when the backend answers with a non-2xx
+ *   status, and it rejects with the original error when the `context` body cannot be built.
+ * - `getLastEventId()` returns the `lastEventId` of the latest response, or `undefined`.
+ * - `revoke()` clears the cached token and `lastEventId`. When `revokeEndpoint` is set, it then
+ *   sends a request there and rejects with an `ApiError` on a non-2xx status. The cache is
+ *   already cleared by then.
+ * - `continuation()` exists only when `continuationEndpoint` is set. It fetches a new token from
+ *   that endpoint, replaces the cache and returns the token. It rejects with an `ApiError` on a
+ *   non-2xx status.
+ *
+ * @example
+ * ```ts
+ * const authAdapter = createRestAuthAdapter({
+ *   tokenEndpoint: '/api/chat/token',
+ *   fetchOptions: { credentials: 'include' },
+ * });
+ * ```
  */
 export function createRestAuthAdapter(options: RestAuthAdapterOptions): AuthAdapter {
   const fetchImpl = options.fetchImpl ?? ((url, init) => fetch(url, init));

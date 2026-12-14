@@ -10,12 +10,21 @@ import { defaultEventLogMapper, type EventLogMapper } from './defaultEventLogMap
 /** Anything with the client's `addEventListener` shape: `ChatClient`, `SecondaryClient`, or a
  * plugin's `PluginContext`. */
 export interface EventLogSource {
+  /**
+   * Registers `listener` for every event that satisfies `matchCriteria`.
+   *
+   * @param matchCriteria - Selects the events to deliver. {@link createEventLogger} passes a
+   * predicate that matches all events.
+   * @param listener - Called with each matching event.
+   * @returns A function that removes the listener.
+   */
   addEventListener(
     matchCriteria: MatchCriteria,
     listener: (event: DomainEvent) => void,
   ): () => void;
 }
 
+/** Options for {@link createEventLogger}. */
 export interface EventLoggerOptions {
   /** Where records go. Independent of `ChatClientOptions.logger`: pass the same provider to log
    * everything in one place, or a different one to route event-derived records elsewhere. */
@@ -39,6 +48,12 @@ const LEVEL_RANK: Record<LogLevel, number> = { debug: 0, info: 1, warn: 2, error
  * Runs as a listener (after middleware and the state adapter), so it logs what the client
  * actually applied. A mapper or logger that throws is isolated like any other listener.
  *
+ * @param source - The object to subscribe to: a `ChatClient`, a `SecondaryClient`, or a plugin's
+ * `PluginContext`.
+ * @param options - The logger to write to, plus an optional mapper and minimum level.
+ * @returns A function that unsubscribes from `source` and stops the logging.
+ *
+ * @example
  * ```ts
  * const stop = createEventLogger(client, { logger: createConsoleLogger(), minLevel: 'info' });
  * ```

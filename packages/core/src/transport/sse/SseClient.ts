@@ -13,6 +13,7 @@ export type { SseEventHandler };
  * that a fake implementation satisfying this type also satisfies theirs in tests. */
 type FetchLike = (url: string | URL, init: RequestInit) => Promise<Response>;
 
+/** Reconnect delay settings for {@link SseClient}. The delay doubles with each failed attempt. */
 export interface SseClientBackoffOptions {
   /** Delay before the first reconnect attempt, in ms. Default 1000. */
   initialDelayMs?: number;
@@ -23,9 +24,13 @@ export interface SseClientBackoffOptions {
   jitterRatio?: number;
 }
 
+/** Options for constructing an {@link SseClient}. */
 export interface SseClientOptions {
+  /** Messaging service host, with or without a scheme (see `HttpClientOptions.scrtUrl`). */
   scrtUrl: string;
+  /** Salesforce org id, sent as the `X-Org-Id` header. */
   orgId: string;
+  /** Source of the bearer token sent on every connection attempt. */
   authAdapter: AuthAdapter;
   /** Invoked with every normalized domain event, including `transport:error`, `unknown`, and
    * `sse:unrecognizedEvent`. */
@@ -56,6 +61,7 @@ export interface SseClientOptions {
    * `connect()` is affected; later reconnects open as usual.
    */
   firstFrameTimeoutMs?: number;
+  /** Reconnect delay settings. */
   backoff?: SseClientBackoffOptions;
   /**
    * Extra SSE `event:` names to listen for, beyond the built-in set. A frame under one of these
@@ -121,10 +127,18 @@ const DEFAULT_CONNECT_TIMEOUT_MS = 30_000;
  * `SseClient`; call `disconnect()` to stop it.
  */
 export class SseConnectError extends Error {
+  /** HTTP status of the failed connection, when the server answered. */
   readonly code: number | undefined;
   /** `true` when the rejection is the `firstFrameTimeoutMs` probe expiring. */
   readonly firstFrameTimeout: boolean;
 
+  /**
+   * @param message Describes the failure.
+   * @param options.code HTTP status of the failed connection, if any.
+   * @param options.aborted Whether `disconnect()` or a newer `connect()` cancelled the attempt.
+   *   The error name is then `AbortError`.
+   * @param options.firstFrameTimeout Whether the first-frame probe expired.
+   */
   constructor(
     message: string,
     options: { code?: number; aborted?: boolean; firstFrameTimeout?: boolean } = {},
@@ -168,10 +182,10 @@ function computeBackoffDelayMs(
 
 /**
  * Owns a single `GET https://{scrtUrl}/eventrouter/v1/sse` connection via the `eventsource` npm
- * package (v4), which is isomorphic (Node >= 20 + browsers, built on `fetch`/`ReadableStream`).
+ * package, which is isomorphic (Node >= 20 + browsers, built on `fetch`/`ReadableStream`).
  * We do not hand-roll an SSE frame parser — `eventsource` already implements one correctly.
  *
- * Because `eventsource` v4's `EventSourceInit` only accepts `{ withCredentials?, fetch? }` (no
+ * Because `eventsource`'s `EventSourceInit` only accepts `{ withCredentials?, fetch? }` (no
  * native `headers` or `lastEventId` support), every connection attempt — including the very
  * first — goes through a custom `fetch` override that injects `Authorization`, `X-Org-Id`, and
  * `Last-Event-Id` ourselves. We also bypass `eventsource`'s built-in flat 3-second reconnect
@@ -183,11 +197,20 @@ function computeBackoffDelayMs(
  * Named frames whose `event:` name isn't handled (see `FrameRouter`) would never reach any listener, so
  * `openEventSource` wraps `dispatchEvent` on the one `EventSource` instance it owns as a catch-all
  * tap and reports them as `sse:unrecognizedEvent` (see {@link UnrecognizedSseEventDomainEvent}).
- * `eventsource` v4 raises `open`, every frame, and `error` through `this.dispatchEvent`, and this
- * is `eventsource`'s implementation rather than something `EventTarget` guarantees — hence the
- * exact-version pin and the real-package regression test in `SseClient.eventsourceTap.test.ts`.
- * A future, documented `SseClientOptions.onRawEvent(name, data)` could expose this tap as a public
- * seam; it is intentionally not added yet.
+ * `eventsource` raises `open`, every frame, and `error` through `this.dispatchEvent`. That is
+ * `eventsource`'s implementation rather than something `EventTarget` guarantees, so the tap
+ * depends on the package's behavior.
+ *
+ * @example
+ * ```ts
+ * const sse = new SseClient({
+ *   scrtUrl: 'xyz.my.salesforce-scrt.com',
+ *   orgId,
+ *   authAdapter,
+ *   dispatch: (event) => console.log(event.type),
+ * });
+ * await sse.connect();
+ * ```
  */
 export class SseClient {
   private readonly options: SseClientOptions;
@@ -230,6 +253,7 @@ export class SseClient {
   /** Set once `maxReconnectAttempts` is exhausted; the next `connect()` starts the count over. */
   private terminated = false;
 
+  /** @param options Connection, auth and reconnect settings; see {@link SseClientOptions}. */
   constructor(options: SseClientOptions) {
     this.options = options;
     this.backoff = { ...DEFAULT_BACKOFF, ...options.backoff };
@@ -263,6 +287,10 @@ export class SseClient {
    * the first frame). Rejects with a {@link SseConnectError} if the first attempt fails or times
    * out before opening, or if `disconnect()` is called first. Later drops never reject this promise — they are reported as
    * `transport:error` events and retried with backoff.
+   *
+   * @returns A promise that resolves when the stream is open.
+   * @throws {@link SseConnectError} If the first attempt fails or times out, if `disconnect()` is
+   *   called first, or if a newer `connect()` call replaces this one.
    */
   connect(): Promise<void> {
     this.closedByCaller = false;
@@ -292,6 +320,10 @@ export class SseClient {
     return opened;
   }
 
+  /**
+   * Closes the stream and cancels any scheduled reconnect. A pending `connect()` rejects with an
+   * `AbortError` {@link SseConnectError}. Call `connect()` to open the stream again.
+   */
   disconnect(): void {
     this.closedByCaller = true;
     this.settlePendingConnect(new SseConnectError('SSE connect aborted', { aborted: true }));
@@ -304,7 +336,12 @@ export class SseClient {
     this.eventSource = undefined;
   }
 
-  /** Exposed for tests/introspection; not part of the SDK's public reconnect contract. */
+  /**
+   * Exposed for tests/introspection; not part of the SDK's public reconnect contract.
+   *
+   * @internal
+   * @returns The id sent as `Last-Event-Id` on the next connection attempt, if any.
+   */
   getLastEventId(): string | undefined {
     return this.lastEventId;
   }

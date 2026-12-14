@@ -23,10 +23,13 @@ import { ConversationResumeError, selectResumableConversation } from './conversa
  */
 export type LifecycleStatus = 'idle' | 'connecting' | 'ready' | 'ended' | 'error';
 
+/** The state of a {@link ConversationLifecycleController} at one moment. */
 export interface ConversationLifecycleSnapshot {
+  /** Where the controller is in its lifecycle. */
   status: LifecycleStatus;
   /** The active (or most recently active) conversation id; stale while `ended`. */
   conversationId: string;
+  /** Why the bootstrap or restart failed. `null` unless `status` is `'error'`. */
   error: Error | null;
   /** What the server-side resume decided on the initial bootstrap. `null` until it has run, and
    * always `null` without the `resume` option. */
@@ -46,14 +49,20 @@ export interface LifecycleContinuity {
  * this when you inject a `stateAdapter` (`ReduxStateAdapter` already has both methods).
  */
 export interface LifecycleStateHooks {
+  /** Sets `ChatState.connectionStatus`. */
   setConnectionStatus(status: ConnectionStatus): void;
+  /** Clears the transcript and conversation state when a conversation ends. */
   resetConversation(): void;
 }
 
+/** Options for {@link ConversationLifecycleController}. Only `client` is required. */
 export interface ConversationLifecycleControllerOptions {
+  /** The client whose conversation this controller manages. */
   client: ChatClient;
   /** Replayed once before the first connect, and cleared when a conversation ends. */
   continuity?: LifecycleContinuity;
+  /** Connection bookkeeping hooks for an injected `stateAdapter` (see {@link LifecycleStateHooks}).
+   * Omit when the client uses its default state adapter. */
   stateAdapter?: LifecycleStateHooks;
   /** Where the claimed conversation id lives. Defaults to `localStorage` (see
    * {@link createLocalConversationIdStorage}); the client's `instanceCoordinator.claim` must write
@@ -64,7 +73,7 @@ export interface ConversationLifecycleControllerOptions {
   requestOpen?: () => void;
   /** Opts in to resuming from the server on the initial bootstrap: continuation, then a list of
    * open conversations, so a stored id the server closed is never resumed and a session started
-   * by another client (e.g. ECv2) is picked up. See {@link ConversationResumeOptions}. Omitted =
+   * by another client is picked up. See {@link ConversationResumeOptions}. Omitted =
    * the stored or claimed id is trusted as is. */
   resume?: ConversationResumeOptions;
   /** Supplies the create parameters (`routingAttributes`, `language`, `conversationModes`) each
@@ -108,6 +117,15 @@ const RECONCILE_ENTRY_LIMIT = 50;
  * Subscribe-style API (`getSnapshot`/`subscribe`) so any framework can bind to it. Call
  * `activate()` to start listening for client events and sibling claims; it is idempotent-safe to
  * pair with the returned deactivate function (e.g. an effect cleanup).
+ *
+ * @example
+ * ```ts
+ * const controller = new ConversationLifecycleController({ client });
+ * const deactivate = controller.activate();
+ * controller.setOpen(true);
+ * controller.subscribe(() => console.log(controller.getSnapshot().status));
+ * // Later: deactivate();
+ * ```
  */
 export class ConversationLifecycleController {
   private readonly client: ChatClient;
@@ -136,6 +154,12 @@ export class ConversationLifecycleController {
   private activations = 0;
   private teardown: (() => void) | undefined;
 
+  /**
+   * Reads the stored conversation id (or makes a new one) for the first snapshot. It does not
+   * connect: that starts with `setOpen(true)` or `start()`.
+   *
+   * @param options - The client and optional hooks.
+   */
   constructor(options: ConversationLifecycleControllerOptions) {
     this.client = options.client;
     this.coordinator = options.client.instanceCoordinator;
@@ -154,8 +178,15 @@ export class ConversationLifecycleController {
     };
   }
 
+  /** Returns the current snapshot. It is the same object until the state changes. */
   readonly getSnapshot = (): ConversationLifecycleSnapshot => this.snapshot;
 
+  /**
+   * Registers `listener` to run after every snapshot change.
+   *
+   * @param listener - Called with no arguments. Read the new state with `getSnapshot`.
+   * @returns A function that removes the listener.
+   */
   readonly subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
     return () => {
@@ -189,7 +220,9 @@ export class ConversationLifecycleController {
   }
 
   /** Tells the controller whether the host UI is open. Bootstraps on the first open, and restarts
-   * on a later closed -> open transition if the conversation ended in the meantime. */
+   * on a later closed -> open transition if the conversation ended in the meantime.
+   *
+   * @param isOpen - Whether the host UI is open now. */
   setOpen(isOpen: boolean): void {
     this.isOpen = isOpen;
     if (isOpen && (this.snapshot.status === 'idle' || this.snapshot.status === 'ended')) {

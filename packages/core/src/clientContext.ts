@@ -24,12 +24,21 @@ const SERVICE_CLIENT_VERSION = /^(\d{1,5}(?:\.\d{1,5}){2})/;
 
 /** The `context` fields identifying this SDK on an access-token request. */
 export interface ClientContext {
+  /** Identifies this SDK to the service. Always {@link SDK_CLIENT_NAME}. */
   clientName: string;
   /** Omitted when the package version has no service-accepted `major.minor.patch` prefix. */
   clientVersion?: string;
 }
 
-/** Returns `{ clientName, clientVersion }` for the `context` of an access-token request. */
+/**
+ * Builds the `context` for an access-token request.
+ *
+ * `clientName` is always {@link SDK_CLIENT_NAME}. `clientVersion` is the leading
+ * `major.minor.patch` of {@link SDK_VERSION}, so `1.2.3-voice` gives `1.2.3`. It is left out when
+ * the version is empty or has no such prefix.
+ *
+ * @returns The `{ clientName, clientVersion }` object to send as the request `context`.
+ */
 export function getClientContext(): ClientContext {
   const clientVersion = SDK_VERSION.match(SERVICE_CLIENT_VERSION)?.[1];
   return {

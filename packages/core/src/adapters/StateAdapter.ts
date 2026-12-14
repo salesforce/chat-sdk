@@ -8,15 +8,25 @@ import type {
 } from '@salesforce/chat-sdk-types';
 import type { AnyStateSlice } from '../state/reduceChatState';
 
+/**
+ * Connection state of the event stream, as held in {@link ChatState.connectionStatus}.
+ * `ChatClient` sets it around `connect()` and `disconnect()`, and the state reducer sets
+ * `disconnected` when a `conversation:closed` event arrives.
+ */
 export type ConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'reconnecting';
 
 /** One message as tracked in the minimal built-in state shape. Richer shaping (e.g. grouping,
  * read-state per-participant, optimistic sends) is `adapter-redux`'s job, not core's — this is
  * intentionally just enough for a consumer with no other adapter to render a basic transcript. */
 export interface ChatStateMessage {
+  /** Id of the message. */
   id: Uuid;
+  /** Id of the conversation the message belongs to. */
   conversationId: Uuid;
+  /** The message content, as carried by the `Message` conversation entry. */
   payload: MessageEntryPayload;
+  /** Local wall-clock time (epoch milliseconds) at which this client created or received the
+   * message. Use {@link timestamp} to display when the server received it. */
   receivedAt: number;
   /** Server-side arrival time (`sourceEnvelope.conversationEntry.transcriptedTimestamp`), for
    * display — unlike `receivedAt`, this survives continuity replay unchanged, so a message
@@ -56,9 +66,13 @@ export interface PluginStateMap {}
 
 /** Minimal normalized snapshot of chat state, kept small deliberately — see module doc comment. */
 export interface ChatState {
+  /** Id of the current conversation, or `null` when there is none. */
   conversationId: Uuid | null;
+  /** Messages of the conversation, as {@link ChatStateMessage} entries. */
   messages: ChatStateMessage[];
+  /** Participants known for the conversation. */
   participants: PublicParticipantDetails[];
+  /** Connection state of the event stream. */
   connectionStatus: ConnectionStatus;
   /** `subject`s of participants currently typing. */
   typingParticipants: string[];
@@ -81,7 +95,14 @@ export interface ChatState {
  * interface to plug into a host application's own store instead.
  */
 export interface StateAdapter {
+  /** Returns the current {@link ChatState}. The reference changes only when the state changes. */
   getSnapshot(): ChatState;
+  /**
+   * Registers a listener that is called with the new state after each change.
+   *
+   * @param listener Called with the new {@link ChatState}.
+   * @returns A function that removes the listener.
+   */
   subscribe(listener: (state: ChatState) => void): () => void;
   /**
    * Optional. `ChatClient` calls this once at construction with its plugins' state slices

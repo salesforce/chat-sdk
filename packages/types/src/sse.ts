@@ -12,20 +12,26 @@ export interface SseEnvelope {
   channelType: string;
   /** Messaging Channel record ID. */
   channelAddressIdentifier: string;
+  /** The conversation this event belongs to. */
   conversationId: Uuid;
+  /** The conversation entry that this event carries. */
   conversationEntry: SseConversationEntry;
 }
 
+/** The conversation entry inside an {@link SseEnvelope}. */
 export interface SseConversationEntry {
   /** `"Guest"`, `"Agent"`, `"Automated Process"`, etc. */
   senderDisplayName: string;
+  /** The unique ID of the entry. */
   identifier: Uuid;
+  /** The kind of entry. Selects the shape of `entryPayload`. */
   entryType: EntryType;
   /**
    * JSON-serialized string (SSE) or an already-parsed object (live `/entries`); parse if needed
    * and narrow on `entryType` to get a typed payload.
    */
   entryPayload: string | object;
+  /** Who sent the entry. */
   sender: PublicParticipantDetails;
   /** UTC epoch ms — server receipt time. */
   transcriptedTimestamp: EpochMillis;
@@ -41,6 +47,8 @@ export interface SseConversationEntry {
  * is by definition unknown.
  */
 export interface UnknownSseEnvelope {
+  /** The envelope as received. */
   envelope: SseEnvelope;
+  /** The `entryPayload` of the envelope's entry, parsed from JSON. Its shape is unknown. */
   parsedEntryPayload: JsonValue;
 }

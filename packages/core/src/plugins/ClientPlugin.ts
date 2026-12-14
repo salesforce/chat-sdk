@@ -17,10 +17,13 @@ import type { CapabilitySet } from './CapabilitySet';
 
 /** Options for {@link PluginContext.request}. */
 export interface PluginRequestOptions {
+  /** Query-string parameters. Entries with an `undefined` value are left out. */
   query?: object;
   /** JSON-serialized request body. */
   body?: object;
+  /** Multipart request body. Takes precedence over `body`. */
   formData?: FormData;
+  /** Extra request headers. */
   headers?: Record<string, string>;
   /** Replaces the default API base path (same host), e.g. for a plugin whose endpoints live
    * under a different prefix. Must start with `/`. */
@@ -39,17 +42,34 @@ export interface PluginContext<Ops extends PluginOperationDefs = Record<never, n
    * the same path as core's (bearer header, retry, `ApiError`, request-header hooks). Only the
    * declaring plugin's own operations appear here. */
   readonly operations: PluginOperations<Ops>;
-  /** Authenticated request to `path` (relative to the API base path, or to `options.basePath`).
-   * Rejects with `ApiError` for non-2xx responses. */
+  /**
+   * Authenticated request to `path` (relative to the API base path, or to `options.basePath`).
+   *
+   * @param method HTTP method, for example `GET`.
+   * @param path Path relative to the API base path, or to `options.basePath` if set.
+   * @param options Query, body, headers, base path and auth settings.
+   * @returns The successful (2xx) `Response`.
+   * @throws {@link ApiError} If the response is not 2xx.
+   */
   request(method: string, path: string, options?: PluginRequestOptions): Promise<Response>;
-  /** Feeds an event through the client's middleware, listeners, and state. */
+  /**
+   * Feeds an event through the client's middleware, listeners, and state.
+   *
+   * @param event The event to dispatch.
+   */
   dispatch(event: DomainEvent | ExtensionEvent): void;
-  /** Subscribes to events (including plugin-defined ones); returns an unsubscribe function. */
+  /**
+   * Subscribes to events, including plugin-defined ones.
+   *
+   * @param matchCriteria Selects which events reach the listener.
+   * @param listener Called with each matching event.
+   * @returns A function that removes the listener.
+   */
   addEventListener(
     matchCriteria: MatchCriteria,
     listener: (event: DomainEvent) => void,
   ): () => void;
-  /** Current chat state snapshot. */
+  /** Returns the current chat state snapshot. */
   getState(): ChatState;
   /** Capabilities provided by the assembled client (core + all plugins). */
   readonly capabilities: CapabilitySet;
@@ -58,8 +78,14 @@ export interface PluginContext<Ops extends PluginOperationDefs = Record<never, n
   readonly logger: Logger;
 }
 
-/** Maps one SSE frame (received under a registered `event:` name) to the domain event(s) to
- * dispatch for it; `undefined` or `[]` dispatches nothing. */
+/**
+ * Maps one SSE frame (received under a registered `event:` name) to the domain event(s) to
+ * dispatch for it; `undefined` or `[]` dispatches nothing.
+ *
+ * @param envelope The parsed SSE frame.
+ * @param ctx The plugin context.
+ * @returns The event or events to dispatch, or `undefined` for none.
+ */
 export type PluginSseHandler<Ev extends ExtensionEvent> = (
   envelope: SseEnvelope,
   ctx: PluginContext,
@@ -76,6 +102,15 @@ export type PluginSseHandler<Ev extends ExtensionEvent> = (
  * precisely (see `InferExt`, `InferEvents`, `InferState`): `Ext` the namespace(s) `extend` attaches,
  * `Slice`/`Key` the state slice, `Ev` the events its `sse`/`entries` handlers emit, `Ops` the additional
  * operations (typed on `ctx.operations` inside `extend`).
+ *
+ * @example
+ * ```ts
+ * const plugin = definePlugin({
+ *   name: 'example',
+ *   provides: ['example'],
+ *   extend: (ctx) => ({ example: { state: () => ctx.getState() } }),
+ * });
+ * ```
  */
 export interface ClientPlugin<
   Ext extends object = Record<never, never>,
@@ -84,7 +119,7 @@ export interface ClientPlugin<
   Key extends string = string,
   Ops extends PluginOperationDefs = Record<never, never>,
 > {
-  /** Unique within a client. */
+  /** Name of the plugin. Unique within a client. */
   name: string;
   /** Capability ids this plugin adds to `client.capabilities`. */
   provides?: readonly string[];
@@ -115,18 +150,31 @@ export interface ClientPlugin<
    * matching `sse` handlers, keyed by `entryType` instead of the SSE `event:` name. Leave out entry
    * types that must not replay from history (e.g. one-shot credentials). */
   entries?: Readonly<Record<string, PluginSseHandler<Ev>>>;
-  /** Optional own connection: called at `connect()`; the returned transport is connected alongside
-   * the shared one, disconnected on `disconnect()`, and should deliver through `ctx.dispatch`. */
+  /**
+   * Optional own connection: called at `connect()`; the returned transport is connected alongside
+   * the shared one, disconnected on `disconnect()`, and should deliver through `ctx.dispatch`.
+   *
+   * @param ctx The plugin context.
+   * @returns The transport to connect.
+   */
   transport?(ctx: PluginContext<Ops>): SseClientLike;
   /** Alternative transport for the shared event stream, and when to switch to it (see
    * {@link TransportFallback}). Called once at construction with the plugin's context (e.g. to
    * build authenticated requests from `ctx.operations`). At most one plugin may declare it, and it
-   * can't be combined with an injected `sseClient`. */
+   * can't be combined with an injected `sseClient`.
+   *
+   * @param ctx The plugin context.
+   * @returns The fallback transport and its switching rules.
+   */
   transportFallback?(ctx: PluginContext<Ops>): TransportFallback;
   /** State owned by this plugin, exposed at `state.ext[key]`. */
   state?: StateSlice<Key, Slice, Ev>;
   /** Returns the members to attach to the client (e.g. `{ example: { ... } }`). A key that
-   * already exists on the client, or that another plugin attaches, is a construction error. */
+   * already exists on the client, or that another plugin attaches, is a construction error.
+   *
+   * @param ctx The plugin context.
+   * @returns The members to attach to the client.
+   */
   extend?(ctx: PluginContext<Ops>): Ext;
   /** Called once from `client.dispose()`, in reverse install order. */
   dispose?: () => void;
@@ -141,16 +189,33 @@ export type AnyClientPlugin = ClientPlugin<
   PluginOperationDefs
 >;
 
-/** Identity helper that lets TypeScript infer `Req`/`Res` of an additional operation from its
- * `build`/`parse` (annotate `build`'s parameter to fix `Req`). */
+/**
+ * Identity helper that lets TypeScript infer `Req`/`Res` of an additional operation from its
+ * `build`/`parse` (annotate `build`'s parameter to fix `Req`).
+ *
+ * @param spec The operation spec.
+ * @returns `spec`, unchanged.
+ * @example
+ * ```ts
+ * const getThing = defineOperation({
+ *   build: (request: { id: string }) => ({ method: 'GET', path: `/thing/${request.id}` }),
+ *   parse: (response) => response.json() as Promise<{ name: string }>,
+ * });
+ * ```
+ */
 export function defineOperation<Req, Res>(
   spec: PluginOperationSpec<Req, Res>,
 ): PluginOperationSpec<Req, Res> {
   return spec;
 }
 
-/** Identity helper that lets TypeScript infer a plugin's `Ext`/`Slice`/`Ev`/`Key` from the object
- * literal, so it contributes precise types when passed in a `plugins` tuple. */
+/**
+ * Identity helper that lets TypeScript infer a plugin's `Ext`/`Slice`/`Ev`/`Key` from the object
+ * literal, so it contributes precise types when passed in a `plugins` tuple.
+ *
+ * @param plugin The plugin definition.
+ * @returns `plugin`, unchanged.
+ */
 export function definePlugin<
   Ext extends object = Record<never, never>,
   Slice = unknown,
@@ -196,6 +261,7 @@ export type InferState<P extends readonly AnyClientPlugin[]> = IntersectAll<{
 
 /** Thrown at client construction for an invalid plugin set. */
 export class PluginConfigurationError extends Error {
+  /** @param message Describes which plugin or name caused the conflict. */
   constructor(message: string) {
     super(message);
     this.name = 'PluginConfigurationError';

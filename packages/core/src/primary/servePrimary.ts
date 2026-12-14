@@ -19,6 +19,7 @@ export type PrimaryHostClient = Pick<
 /** An operation a secondary may request. Receives the arguments it sent. */
 export type PrimaryOperation = (...args: never[]) => unknown;
 
+/** Options for {@link servePrimary}. */
 export interface ServePrimaryOptions {
   /** Extra operations secondaries may call by name via `SecondaryClient.call` — e.g. a plugin's
    * voice controls, which then run (and own their connection) on the primary. They are added to
@@ -29,15 +30,27 @@ export interface ServePrimaryOptions {
   logger?: Logger;
 }
 
+/** What {@link servePrimary} returns: attaches secondaries to the primary and publishes topics. */
 export interface PrimaryHost {
-  /** Starts serving one secondary over `endpoint`. Returns a function that detaches it. */
+  /**
+   * Starts serving one secondary over `endpoint`. The secondary receives state and events after
+   * it sends `hello` (`SecondaryClient.connect()` does this).
+   *
+   * @param endpoint The primary's end of the link.
+   * @returns A function that detaches the secondary and closes `endpoint`.
+   */
   attach(endpoint: PrimaryEndpoint): () => void;
   /** Publishes the latest value of a named topic to every secondary (and to any that attach
    * later). The value must be structured-clone safe — send a sanitized view, not live objects such
    * as media streams. Use it for state that lives on the primary but secondaries must show, e.g.
-   * voice status. */
+   * voice status.
+   *
+   * @param name The topic name.
+   * @param value The new value of the topic.
+   */
   publish(name: string, value: unknown): void;
-  /** Detaches every secondary and stops forwarding. Does not touch the client. */
+  /** Detaches every secondary, closes their endpoints and stops forwarding. Does not touch the
+   * client. */
   close(): void;
 }
 
@@ -81,6 +94,20 @@ const BUILT_IN_OPERATIONS: Record<string, Operation> = {
  * secondary attached via {@link PrimaryHost.attach} gets the primary's state and events, and its
  * operations run here — through the primary's send gate, plugins and (later) any transport — so a
  * secondary never needs, or sees, the access token.
+ *
+ * A secondary can call the `conversations`, `messages` and `devices` methods by name (for example
+ * `messages.send`), plus any extra operations passed in `options.operations`. A call to an unknown
+ * name rejects on the secondary with `Unknown primary operation: <name>`.
+ *
+ * @param client The client to serve as primary.
+ * @param options Extra operations and the logger.
+ * @returns A {@link PrimaryHost} to attach secondaries to.
+ * @example
+ * ```ts
+ * const host = servePrimary(client);
+ * const { primary, secondary } = createInMemoryLink();
+ * host.attach(primary);
+ * ```
  */
 export function servePrimary(
   client: PrimaryHostClient,

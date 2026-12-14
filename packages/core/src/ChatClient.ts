@@ -89,10 +89,17 @@ function notifyFallback(policy: TransportFallback, reason: unknown, logger: Logg
   }
 }
 
+/**
+ * Options for {@link ChatClient} and {@link createChatClient}. `scrtUrl`, `orgId` and
+ * `esDeveloperName` are required; the rest have defaults.
+ */
 export interface ChatClientOptions {
-  /** SCRT2 host, e.g. `"xyz.my.salesforce-scrt.com"` (with or without `https://`). */
+  /** Messaging service host, e.g. `"xyz.my.salesforce-scrt.com"` (with or without `https://`). */
   scrtUrl: string;
+  /** The Salesforce org id, sent as the `X-Org-Id` header on the event stream request. */
   orgId: string;
+  /** The developer name of the embedded service deployment. The client adds it to the requests
+   * that need it, such as `conversations.create` and `messages.send`. */
   esDeveloperName: string;
   /**
    * Source of bearer tokens. Optional at construction time by design — omitting it only becomes
@@ -112,6 +119,8 @@ export interface ChatClientOptions {
    * stage is always composed ahead of `middleware`, so the order cannot be got wrong. Defaults to
    * a {@link NoopInstanceCoordinator}. The caller owns it and must `close()` it. */
   instanceCoordinator?: InstanceCoordinator;
+  /** Reconnect delay settings for the event stream (see {@link SseClientBackoffOptions}). Ignored
+   * with an injected `sseClient`. */
   backoff?: SseClientBackoffOptions;
   /** Builds the gate deciding when `messages.send` / `sendFile` may go out. It receives the
    * client's "open for sending" check: true once a participant other than the end user is in
@@ -174,8 +183,8 @@ export interface ChatClientOptions {
   /** HTTP statuses that mean "the access token is expired/invalid", on REST calls and SSE
    * connections alike. Only these trigger the token refresh-and-replay, `onAuthError` and the
    * automatic recovery, and they never hand the stream to a transport fallback; any other status
-   * is an ordinary error. Defaults to `[401, 403]`. Pass `[401]` to match the Enhanced Chat v2
-   * web client, where a 403 is not an auth failure. Ignored by an injected `httpClient`/`sseClient`,
+   * is an ordinary error. Defaults to `[401, 403]`. Pass `[401]` to treat a 403
+   * as an ordinary error. Ignored by an injected `httpClient`/`sseClient`,
    * which carry their own setting. */
   authErrorStatuses?: readonly number[];
   /** When a REST call fails with an `authErrorStatuses` status, refresh the token once (shared by
@@ -202,10 +211,29 @@ export interface ChatClientOptions {
  * Single entry point for the SDK. All wiring happens at construction time (no build-time
  * config): the HTTP client, the listener registry, and the active `StateAdapter` are all created
  * (or accepted via DI) in the constructor.
+ *
+ * Use `conversations`, `messages` and `devices` for REST calls, `connect()` to open the event
+ * stream, `addEventListener` to react to events, and `state` to read the transcript. To get plugin
+ * members typed on the result, build the client with {@link createChatClient}.
+ *
+ * @example
+ * ```ts
+ * const client = new ChatClient({
+ *   scrtUrl: 'xyz.my.salesforce-scrt.com',
+ *   orgId,
+ *   esDeveloperName,
+ *   authAdapter,
+ * });
+ * client.addEventListener('message', (event) => console.log(event.payload));
+ * await client.connect();
+ * ```
  */
 export class ChatClient {
+  /** Conversation REST calls: create, close, list, read entries and more. */
   readonly conversations: ConversationsFacade;
+  /** Message REST calls: send text and files, typing indicators and acknowledgements. */
   readonly messages: MessagesFacade;
+  /** Push notification registration calls. */
   readonly devices: DevicesFacade;
   /** What this client can do: core's own ids (derived from the active operations) plus every
    * plugin's `provides`. */
@@ -250,6 +278,13 @@ export class ChatClient {
    * left to `openStream`, which decides between handing over to the fallback and disconnecting. */
   private connectingTransport: SseClientLike | undefined;
 
+  /**
+   * Wires the HTTP client, event registry, middleware and state adapter. It makes no network call.
+   *
+   * @param options - Client configuration.
+   * @throws {PluginConfigurationError} When the plugins are invalid, or are combined with an
+   * injected `httpClient` or `sseClient` in a way the client cannot apply.
+   */
   constructor(options: ChatClientOptions) {
     this.logger = guardLogger(options.logger);
     this.scrtUrl = options.scrtUrl;
@@ -520,7 +555,12 @@ export class ChatClient {
    *
    * After the stream drops and the SDK reconnects on its own, it resumes from the last frame's id
    * and backfills any entries missed in the meantime over REST (de-duplicated against what the
-   * stream already delivered); a failed backfill is reported as a `transport:error` event. */
+   * stream already delivered); a failed backfill is reported as a `transport:error` event.
+   *
+   * @returns A promise that resolves when the stream is open.
+   * @throws {Error} When no `AuthAdapter` was supplied, the stream cannot open, or `disconnect()`
+   * is called first (an `AbortError`).
+   */
   async connect(): Promise<void> {
     await this.connectShared();
     if (this.pluginTransports.length > 0) {
@@ -737,6 +777,11 @@ export class ChatClient {
     return this.activeKind;
   }
 
+  /**
+   * Closes the event stream and every plugin transport, and rejects held sends with a
+   * `SendGateError` (reason `disconnected`). Sets `connectionStatus` to `disconnected` when the
+   * client uses its built-in state adapter. Call `connect()` to open the stream again.
+   */
   disconnect(): void {
     this.sendGate.rejectPending('disconnected');
     this.sseClient?.disconnect();
@@ -751,16 +796,32 @@ export class ChatClient {
   }
 
   /** Registers `listener` for events matching `matchCriteria` — a bare event type, `{ type }`, or
-   * an arbitrary `{ predicate }`; returns an unsubscribe function. */
+   * an arbitrary `{ predicate }`; returns an unsubscribe function.
+   *
+   * @param matchCriteria - The event type or predicate to match.
+   * @param listener - Called with each matching event and `{ client }`.
+   * @returns A function that removes the registration.
+   *
+   * @example
+   * ```ts
+   * const off = client.addEventListener('conversation:closed', (event) => {
+   *   console.log('closed', event.conversationId);
+   * });
+   * ```
+   */
   addEventListener(matchCriteria: MatchCriteria, listener: Listener<ChatClient>): () => void {
     return this.registry.addEventListener(matchCriteria, listener);
   }
 
   /** Dispatches a domain event through this client's middleware pipeline and then its listener
    * registry. A `message` event whose `(conversationId, abstractMessage.id)` was already dispatched
-   * is dropped before middleware (see {@link MessageIdempotencyGate}). Exposed so callers driving a transport directly (e.g. a test double, a future
-   * transport besides SSE, or a continuity adapter replaying stored events) feed events through
-   * the exact same path every built-in listener and the active `StateAdapter` observe. */
+   * is dropped before middleware (see {@link MessageIdempotencyGate}). Exposed so callers driving a
+   * transport directly (e.g. a test double, another transport besides SSE, or a continuity adapter
+   * replaying stored events) feed events through
+   * the exact same path every built-in listener and the active `StateAdapter` observe.
+   *
+   * @param event - The event to dispatch.
+   */
   dispatch(event: DomainEvent): void {
     this.dispatchThroughMiddleware(event);
   }
@@ -773,6 +834,11 @@ export class ChatClient {
    * typically `for (const e of client.normalizeEntry(id, entry)) client.dispatch(e)`. The client's
    * own history paths (reconnect backfill, the lifecycle controller's reconciliation) use it too.
    * Never throws: a throwing plugin handler is logged and yields `[]`.
+   *
+   * @param conversationId - The conversation the entry belongs to.
+   * @param entry - The entry as returned by `conversations.listEntries`.
+   * @returns The domain events for the entry. Empty when a plugin handler returns nothing or
+   * throws.
    */
   normalizeEntry(
     conversationId: ConversationId,
@@ -803,7 +869,8 @@ export class ChatClient {
   }
 
   /** Façade delegating to whichever `StateAdapter` is active — the built-in
-   * {@link InMemoryStateAdapter} if none was supplied at construction. */
+   * {@link InMemoryStateAdapter} if none was supplied at construction. `getSnapshot()` returns the
+   * current {@link ChatState}, and `subscribe(listener)` returns a function that unsubscribes. */
   get state(): {
     getSnapshot(): ChatState;
     subscribe(listener: (state: ChatState) => void): () => void;
@@ -820,6 +887,8 @@ export class ChatClient {
  * attached, and `state.getSnapshot().ext` carries each plugin's state slice. Plugins must be
  * passed as a tuple so each one's type is preserved (the `const` type parameter does this for an
  * inline array literal).
+ *
+ * @typeParam P - The tuple of plugins the client was built with.
  */
 export type ChatClientWith<P extends readonly AnyClientPlugin[]> = {
   // Listed first so its `state` signatures win overload resolution over the class's plain ones.
@@ -830,8 +899,19 @@ export type ChatClientWith<P extends readonly AnyClientPlugin[]> = {
 } & ChatClient &
   InferExt<P>;
 
-/** Builds an {@link ChatClient} whose type reflects `options.plugins`. Identical at
- * runtime to `new ChatClient(options)`. */
+/**
+ * Builds a {@link ChatClient} whose type reflects `options.plugins`. Identical at runtime to
+ * `new ChatClient(options)`.
+ *
+ * @param options - Client configuration, including the plugins.
+ * @returns The client, typed with each plugin's `extend` members and state slice.
+ * @throws {PluginConfigurationError} When the plugins are invalid.
+ *
+ * @example
+ * ```ts
+ * const client = createChatClient({ scrtUrl, orgId, esDeveloperName, authAdapter, plugins: [] });
+ * ```
+ */
 export function createChatClient<const P extends readonly AnyClientPlugin[] = readonly []>(
   options: ChatClientOptions & { plugins?: P },
 ): ChatClientWith<P> {

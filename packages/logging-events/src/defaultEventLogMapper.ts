@@ -43,6 +43,11 @@ function record(
  * and a routing result with a failure are `warn`; lifecycle changes (participants, session status,
  * routing, conversation closed) are `info`; everything else, including plugin-defined events, is
  * `debug`. {@link NOISY_EVENT_TYPES} are dropped.
+ *
+ * @param event - The domain event to map.
+ * @returns One log record, or `undefined` when the event is in {@link NOISY_EVENT_TYPES}. Each
+ * record has `area` set to `events.<event type>`, and `context` carries the `conversationId` when
+ * the event has one.
  */
 export const defaultEventLogMapper: EventLogMapper = (event) => {
   if (NOISY_EVENT_TYPES.has(event.type)) {
@@ -122,7 +127,7 @@ export const defaultEventLogMapper: EventLogMapper = (event) => {
     case 'sse:unrecognizedEvent':
       return record(event, 'debug', 'Unrecognized SSE event name', { eventName: event.eventName });
     default:
-      // Plugin-defined events (e.g. V1 or voice): log that they happened, not their payload.
+      // Plugin-defined events (e.g. voice): log that they happened, not their payload.
       return record(event as { type: string; conversationId?: string }, 'debug', 'Event');
   }
 };

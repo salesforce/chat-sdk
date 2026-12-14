@@ -28,6 +28,7 @@ const PERSISTABLE_TYPES: ReadonlySet<DomainEventType> = new Set([
   'routing:result',
 ]);
 
+/** Options for {@link createWebStorageContinuity}. All fields are optional. */
 export interface WebStorageContinuityOptions {
   /** Which persistence backend to use. Defaults to `'indexeddb'` — chat history is durable
    * transcript data, not tab-scoped ephemera, and Web Storage's synchronous API can block the main
@@ -50,6 +51,8 @@ export interface WebStorageContinuityOptions {
   maxEvents?: number;
 }
 
+/** The object {@link createWebStorageContinuity} returns: a middleware that persists events,
+ * a `replay` function and a `clear` function. */
 export interface WebStorageContinuity {
   /** Persists every state-affecting domain event it observes, then always passes it through
    * unchanged — persistence never vetoes. Place anywhere in `ChatClientOptions.middleware`;
@@ -116,9 +119,22 @@ async function writeLog(store: AsyncKeyValueStore, key: string, log: DomainEvent
  * Builds a {@link MiddlewareAdapter} that persists domain events to a durable async key-value
  * store (IndexedDB by default) and a `replay` function to rehydrate a `StateAdapter` from that log
  * after a page reload. This is an event-log/replay design rather than a `ChatState` snapshot:
- * `ChatState` is shaped differently by every `StateAdapter` implementation (flat here in a minimal
- * shape, RTK-normalized in `adapter-redux`), while the `DomainEvent` stream feeding all of them is
- * the one shape-agnostic layer this adapter can persist and replay against.
+ * `ChatState` is held differently by every `StateAdapter` implementation (for example in memory
+ * or in a Redux store), while the `DomainEvent` stream feeding all of them is the one
+ * shape-agnostic layer this adapter can persist and replay against.
+ *
+ * Only events that affect chat state and carry a `conversationEntry.identifier` are persisted;
+ * events from plugins are not. Storage errors (a full quota, blocked access, corrupt data) never
+ * throw: a failed write is skipped and an unreadable log is treated as empty.
+ *
+ * @param options - Backend, key and size settings. All fields have defaults.
+ * @returns The persisting `middleware`, plus `replay` and `clear`.
+ * @example
+ * ```ts
+ * const continuity = createWebStorageContinuity();
+ * await continuity.replay((event) => client.dispatch(event));
+ * await client.connect();
+ * ```
  */
 export function createWebStorageContinuity(
   options: WebStorageContinuityOptions = {},
@@ -141,10 +157,9 @@ export function createWebStorageContinuity(
 
   // `replay()`'s `dispatch` callback is typically `client.dispatch`, which re-enters this very
   // `middleware.process` synchronously — every replayed event would otherwise get persisted a
-  // second time right back into the same log it just came from, doubling it on every reload (see
-  // BUGS.md's mid-stream-refresh entry: the doubled, then quadrupled, log replays duplicate
-  // `streaming:token`s onto the same placeholder message, corrupting its accumulated text further
-  // on each subsequent reload). Set for the duration of the synchronous `replay()` loop below so
+  // second time right back into the same log it just came from, doubling it on every reload. A
+  // doubled log would replay duplicate `streaming:token`s onto the same placeholder message,
+  // corrupting its accumulated text further on each subsequent reload. Set for the duration of the synchronous `replay()` loop below so
   // `process()` can recognize a replayed event and skip persisting it, mirroring
   // `adapter-broadcast-channel`'s `pendingInbound` guard for the same re-entrancy shape.
   let isReplaying = false;

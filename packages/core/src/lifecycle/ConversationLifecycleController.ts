@@ -4,8 +4,8 @@ import type {
 } from '@salesforce/chat-sdk-types';
 import type { InstanceCoordinator } from '../adapters/InstanceCoordinator';
 import type { ConnectionStatus } from '../adapters/StateAdapter';
-import { buildConversationStartedEvent } from '../client/ConversationsFacade';
 import type { DomainEvent } from '../events/DomainEvent';
+import { buildConversationStartedEvent } from '../events/conversationStarted';
 import { ApiError } from '../http/ApiError';
 import type { ChatClient } from '../ChatClient';
 import type { ConversationIdStorage } from './ConversationIdStorage';
@@ -78,8 +78,9 @@ export interface ConversationLifecycleControllerOptions {
    * `deferCreate` hold (like `createParams`), and only when it could win: never when resuming, and
    * never when a stored or sibling-claimed id already exists. Precedence: resumed > stored or
    * claimed > supplied > generated (`crypto.randomUUID()`). If a sibling claims an id while this
-   * runs, the sibling's wins and a warning is logged. The server expects a UUID. Return a fresh id
-   * every time: when a conversation closes its stored id is cleared, so returning the closed id
+   * runs, the sibling's wins and a warning is logged. Ids are expected to be UUIDs (the SDK's own
+   * are); only a non-empty string is required, and a warning is logged when the value is not
+   * UUID-shaped. Return a fresh id every time: when a conversation closes its stored id is cleared, so returning the closed id
    * again would try to create it again. A rejection or an empty string fails the bootstrap
    * (status `error`) like a rejecting `createParams` does. Omitted = a generated id. */
   conversationId?: () => string | Promise<string>;
@@ -98,6 +99,8 @@ export type ConversationCreateParams = Omit<
   CreateConversationRequest,
   'conversationId' | 'esDeveloperName'
 >;
+
+const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Caps how many recent entries a sole-instance reconciliation fetches. */
 const RECONCILE_ENTRY_LIMIT = 50;
@@ -343,6 +346,14 @@ export class ConversationLifecycleController {
     const candidate = await this.conversationIdSupplier();
     if (typeof candidate !== 'string' || candidate.trim() === '') {
       throw new Error('The conversationId option must return a non-empty string');
+    }
+    if (!UUID_SHAPE.test(candidate)) {
+      this.client.logger.log({
+        level: 'warn',
+        area: 'lifecycle.claim',
+        message: 'The supplied conversation id is not UUID-shaped; using it anyway',
+        context: { suppliedConversationId: candidate },
+      });
     }
     return { candidate, supplied: true };
   }

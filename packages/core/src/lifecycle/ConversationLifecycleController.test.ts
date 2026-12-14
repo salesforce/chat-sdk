@@ -1075,6 +1075,24 @@ describe('ConversationLifecycleController', () => {
       expect(log.mock.calls.filter(([record]) => record.level === 'warn')).toEqual([]);
     });
 
+    it('uses a non-UUID supplied id for the claim and create, and logs a warning', async () => {
+      const log = vi.fn();
+      const ctx = await ready({ conversationId: () => 'my-session-1', logger: { log } });
+      expect(ctx.coordinator.claim).toHaveBeenCalledWith('my-session-1');
+      expect(ctx.http.createConversation).toHaveBeenCalledWith({
+        esDeveloperName: 'd',
+        conversationId: 'my-session-1',
+      });
+      expect(ctx.controller.getSnapshot().conversationId).toBe('my-session-1');
+      expect(log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          level: 'warn',
+          area: 'lifecycle.claim',
+          context: { suppliedConversationId: 'my-session-1' },
+        }),
+      );
+    });
+
     it('asks the supplier again for each new conversation after one closes', async () => {
       const SECOND = '22222222-2222-4222-8222-222222222222';
       const ids = [SUPPLIED, SECOND];

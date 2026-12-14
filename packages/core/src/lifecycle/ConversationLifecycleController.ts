@@ -81,8 +81,9 @@ export interface ConversationLifecycleControllerOptions {
    * only when this instance actually creates (not when resuming or when a sibling won the claim),
    * so values such as prechat answers can be read late. Omitted = `create({ conversationId })`. */
   createParams?: () => ConversationCreateParams | Promise<ConversationCreateParams>;
-  /** Holds each new (non-resumed) conversation's create until {@link releaseCreate} is called,
-   * e.g. after the prechat form is submitted. The bootstrap stays `connecting` meanwhile. A
+  /** Holds each new (non-resumed) conversation's create until
+   * {@link ConversationLifecycleController.releaseCreate} is called, e.g. after the prechat form
+   * is submitted. The bootstrap stays `connecting` meanwhile. A
    * resumed conversation, or one a sibling already claimed, never waits, and a sibling's claim ends
    * a wait in progress: this instance joins that conversation instead of creating one. Each release
    * covers one create, so a restart after the conversation ends waits again. Default `false`:

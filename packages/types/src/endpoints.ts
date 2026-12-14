@@ -17,8 +17,9 @@ export interface CreateConversationRequest {
   esDeveloperName: string;
   /** The locale of the conversation, e.g. `"en_US"`. */
   language?: Language;
-  /** Conversation modes to create with, e.g. `['Messaging']`. Only a custom wire mapping that
-   * supports it reads it; the built-in v2 endpoint does not document it, so leave it unset there. */
+  /** Conversation modes to create with, e.g. `['Messaging']`. The built-in v2 mapping sends it
+   * unchanged, but the v2 endpoint does not document it, so leave it unset unless your service
+   * supports it. */
   conversationModes?: string[];
 }
 
@@ -170,9 +171,9 @@ export interface ListConversationsQuery {
    */
   conversationId?: Uuid;
   /**
-   * Only conversations on this messaging channel address. Only a custom wire mapping that
-   * supports it reads it; the built-in v2 list endpoint does not document it, so leave it unset
-   * there.
+   * Only conversations on this messaging channel address. The built-in v2 mapping sends it
+   * unchanged, but the v2 list endpoint does not document it, so leave it unset unless your
+   * service supports it.
    */
   channelAddressIdentifier?: string;
   /** Epoch ms UTC; cannot be < 0 or > now. */
@@ -269,7 +270,7 @@ export interface ListConversationEntriesResponse {
 // ---------------------------------------------------------------------------
 
 /**
- * Query parameter shared by `closeConversation`, `endMessagingSession` and
+ * Query parameter shared by `closeConversation`, `endMessagingSession`, and
  * `retrieveConversationTranscript`.
  */
 export interface EsDeveloperNameQuery {

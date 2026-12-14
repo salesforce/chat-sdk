@@ -159,7 +159,7 @@ async function fetchAccessToken(
  * token. This mirrors how `SseClient` already reacts to a `transport:error`-worthy auth failure —
  * it prefers `continuation()` and falls back to a plain `getAccessToken()` otherwise.
  *
- * @param options - The backend endpoints and optional fetch, logging and callback settings.
+ * @param options - The backend endpoints and optional fetch, logging, and callback settings.
  * @returns An `AuthAdapter`. Its methods behave as follows.
  * - `getAccessToken()` returns the cached token, or fetches one from `tokenEndpoint`. Concurrent
  *   calls share one request. It rejects with an `ApiError` when the backend answers with a non-2xx
@@ -169,7 +169,7 @@ async function fetchAccessToken(
  *   sends a request there and rejects with an `ApiError` on a non-2xx status. The cache is
  *   already cleared by then.
  * - `continuation()` exists only when `continuationEndpoint` is set. It fetches a new token from
- *   that endpoint, replaces the cache and returns the token. It rejects with an `ApiError` on a
+ *   that endpoint, replaces the cache, and returns the token. It rejects with an `ApiError` on a
  *   non-2xx status.
  *
  * @example

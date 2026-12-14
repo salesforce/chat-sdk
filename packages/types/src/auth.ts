@@ -32,7 +32,8 @@ export interface BaseAuthorizationRequest {
    * than a closed literal union.
    */
   capabilitiesVersion: string;
-  /** The client platform. `createDevAuthAdapter` sends `'Web'` when you leave it unset. */
+  /** The client platform. `createDevAuthAdapter` sends `'Web'` in `'unauthenticated'` mode when you
+   * leave it unset. */
   platform?: Platform;
   /** Client-generated device identifier; for mobile this is echoed back, for web one may be
    * server-generated if omitted. */
@@ -174,7 +175,7 @@ export interface EmbeddedServiceConfig {
     /** Whether the end user may download the conversation transcript. */
     allowTranscriptDownload: boolean;
   };
-  /** When the service produced this configuration. */
+  /** Epoch milliseconds timestamp on the configuration. */
   timestamp: EpochMillis;
 }
 

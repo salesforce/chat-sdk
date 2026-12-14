@@ -12,8 +12,8 @@ export interface ConversationStatusInfo {
 }
 
 /**
- * Queue position, routing result and session status, live-updating from `queue:position`,
- * `routing:result` and `session:statusChanged` domain events.
+ * Queue position, routing result, and session status, live-updating from `queue:position`,
+ * `routing:result`, and `session:statusChanged` domain events.
  *
  * @returns A {@link ConversationStatusInfo} snapshot.
  * @throws Error if called outside a `ChatProvider`.

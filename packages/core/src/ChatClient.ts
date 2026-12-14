@@ -90,7 +90,7 @@ function notifyFallback(policy: TransportFallback, reason: unknown, logger: Logg
 }
 
 /**
- * Options for {@link ChatClient} and {@link createChatClient}. `scrtUrl`, `orgId` and
+ * Options for {@link ChatClient} and {@link createChatClient}. `scrtUrl`, `orgId`, and
  * `esDeveloperName` are required; the rest are optional.
  */
 export interface ChatClientOptions {
@@ -212,7 +212,7 @@ export interface ChatClientOptions {
  * config): the HTTP client, the listener registry, and the active `StateAdapter` are all created
  * (or accepted via DI) in the constructor.
  *
- * Use `conversations`, `messages` and `devices` for REST calls, `connect()` to open the event
+ * Use `conversations`, `messages`, and `devices` for REST calls, `connect()` to open the event
  * stream, `addEventListener` to react to events, and `state` to read the transcript. To get plugin
  * members typed on the result, build the client with {@link createChatClient}.
  *
@@ -233,9 +233,9 @@ export interface ChatClientOptions {
  * ```
  */
 export class ChatClient {
-  /** Conversation REST calls: create, close, list, read entries and more. */
+  /** Conversation REST calls: create, close, list, read entries, and more. */
   readonly conversations: ConversationsFacade;
-  /** Message REST calls: send text and files, typing indicators and acknowledgements. */
+  /** Message REST calls: send text and files, typing indicators, and acknowledgements. */
   readonly messages: MessagesFacade;
   /** Push notification registration calls. */
   readonly devices: DevicesFacade;
@@ -283,7 +283,7 @@ export class ChatClient {
   private connectingTransport: SseClientLike | undefined;
 
   /**
-   * Wires the HTTP client, event registry, middleware and state adapter. It makes no network call.
+   * Wires the HTTP client, event registry, middleware, and state adapter. It makes no network call.
    *
    * @param options - Client configuration.
    * @throws {PluginConfigurationError} When the plugins are invalid, or are combined with an
@@ -829,10 +829,10 @@ export class ChatClient {
 
   /** Dispatches a domain event through this client's middleware pipeline and then its listener
    * registry. A `message` event whose `(conversationId, abstractMessage.id)` was already dispatched
-   * is dropped before middleware (see {@link MessageIdempotencyGate}). Exposed so callers driving a
+   * is dropped before middleware (see `MessageIdempotencyGate`). Exposed so callers driving a
    * transport directly (e.g. a test double, another transport besides SSE, or a continuity adapter
-   * replaying stored events) feed events through
-   * the exact same path every built-in listener and the active `StateAdapter` observe.
+   * replaying stored events) feed events through the exact same path every built-in listener and
+   * the active `StateAdapter` observe.
    *
    * @param event - The event to dispatch.
    */

@@ -206,7 +206,7 @@ export class HttpClient {
    * runs (single-flight); cleared once it settles. */
   private refreshInFlight: Promise<void> | undefined;
 
-  /** @param options - Host, auth and behavior settings; see {@link HttpClientOptions}. */
+  /** @param options - Host, auth, and behavior settings; see {@link HttpClientOptions}. */
   constructor(options: HttpClientOptions) {
     this.authErrorStatuses = resolveAuthErrorStatuses(options.authErrorStatuses);
     this.replayOnAuthError = options.replayOnAuthError ?? true;

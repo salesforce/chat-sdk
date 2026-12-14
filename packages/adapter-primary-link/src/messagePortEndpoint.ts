@@ -1,8 +1,8 @@
 import type { PrimaryEndpoint, PrimaryMessage } from '@salesforce/chat-sdk-core';
 
 /**
- * Wraps one end of a `MessageChannel` as a {@link PrimaryEndpoint}. It starts the port, so
- * incoming messages reach listeners registered with `onMessage` right away.
+ * Wraps one end of a `MessageChannel` as a {@link @salesforce/chat-sdk-core!PrimaryEndpoint}. It
+ * starts the port, so incoming messages reach listeners registered with `onMessage` right away.
  *
  * `send` posts the message on the port and does nothing after `close()`. `onMessage` registers a
  * listener and returns a function that removes it. `close()` drops all listeners and closes the

@@ -30,17 +30,18 @@ export interface UnauthenticatedDevAuthAdapterOptions {
   /** Selects this mode. */
   mode: 'unauthenticated';
   /**
-   * Messaging service host, e.g. `"xyz.my.salesforce-scrt.com"` (with or without `https://`), matching
-   * {@link @salesforce/chat-sdk-core!HttpClientOptions.scrtUrl}. An explicit
-   * `http://` prefix is preserved as-is (e.g. to target a local plaintext dev/mock server)
-   * instead of being upgraded to `https://`.
+   * Messaging service host, e.g. `"xyz.my.salesforce-scrt.com"` (with or without `https://`),
+   * matching {@link @salesforce/chat-sdk-core!HttpClientOptions.scrtUrl}. An explicit `http://`
+   * prefix is preserved as-is (e.g. to target a local plaintext dev/mock server) instead of being
+   * upgraded to `https://`.
    */
   scrtUrl: string;
   /** 15-character Salesforce org ID; sent as `orgId` in the token request. */
   orgId: string;
   /** Embedded Service deployment API name; sent as `esDeveloperName` in the token request. */
   esDeveloperName: string;
-  /** Defaults to {@link DEFAULT_CAPABILITIES_VERSION} if omitted; see {@link @salesforce/chat-sdk-types!BaseAuthorizationRequest.capabilitiesVersion}. */
+  /** Defaults to {@link DEFAULT_CAPABILITIES_VERSION} if omitted; see
+   * {@link @salesforce/chat-sdk-types!BaseAuthorizationRequest.capabilitiesVersion}. */
   capabilitiesVersion?: string;
   /** Defaults to `'Web'` if omitted; the live service rejects a token request without it. */
   platform?: Platform;
@@ -165,7 +166,7 @@ async function requestNoContent(
  * - `revoke()` clears the cache and sends a `DELETE` request for the cached token. It does
  *   nothing when no token is cached.
  *
- * @throws An `ApiError` from `getAccessToken()`, `continuation()` or `revoke()` in
+ * @throws An `ApiError` from `getAccessToken()`, `continuation()`, or `revoke()` in
  * `'unauthenticated'` mode when the service answers with a non-2xx status.
  *
  * @example

@@ -172,9 +172,9 @@ export class PendingQueueSendGate implements SendGate {
    * Otherwise holds the send in the conversation's FIFO queue until `flush` finds the
    * conversation open.
    *
-   * @throws {SendGateError} With reason `aborted` if `options.signal` is already aborted or
-   * aborts while the send is held, `timeout` after `timeoutMs`, `cancelled` after `cancel`, or the
-   * reason given to `rejectPending`.
+   * @throws {SendGateError} With reason `aborted` if `options.signal` is already aborted when the
+   * send would have to be held, or aborts while it is held, `timeout` after `timeoutMs`,
+   * `cancelled` after `cancel`, or the reason given to `rejectPending`.
    */
   run<T>(
     conversationId: string,

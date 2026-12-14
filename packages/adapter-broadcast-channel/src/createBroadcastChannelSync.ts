@@ -48,7 +48,7 @@ export interface BroadcastChannelSyncOptions {
   maxSeen?: number;
 }
 
-/** The object {@link createBroadcastChannelSync} returns: a middleware, a presence check and a
+/** The object {@link createBroadcastChannelSync} returns: a middleware, a presence check, and a
  * close function. */
 export interface BroadcastChannelSync {
   /**
@@ -98,18 +98,18 @@ function dedupKey(event: DomainEvent): string | undefined {
 }
 
 /**
- * Builds a {@link MiddlewareAdapter} that syncs domain events across same-origin tabs via
- * `BroadcastChannel`. Deliberately does not do leader election / connection relay — each tab is
- * expected to hold its own independent SSE connection (per the SDK-wide choice to keep transport
- * per-tab rather than centralizing it in one "leader" tab). This adapter's job is narrower:
- * dedupe the resulting duplicate deliveries and sync locally-originated state (e.g. optimistic
- * sends, composer drafts) that never travels over SSE at all.
+ * Builds a {@link @salesforce/chat-sdk-core!MiddlewareAdapter} that syncs domain events across
+ * same-origin tabs via `BroadcastChannel`. Deliberately does not do leader election / connection
+ * relay — each tab is expected to hold its own independent SSE connection (per the SDK-wide choice
+ * to keep transport per-tab rather than centralizing it in one "leader" tab). This adapter's job is
+ * narrower: dedupe the resulting duplicate deliveries and sync locally-originated state (e.g.
+ * optimistic sends, composer drafts) that never travels over SSE at all.
  *
  * Without `BroadcastChannel` support (for example during server-side rendering) the middleware
  * passes every event through and `hasOtherTabs` resolves `false`.
  *
- * @param options - `dispatch` is required. `channelName`, `appId` and `maxSeen` are optional.
- * @returns The middleware, a presence check (`hasOtherTabs`) and a `close` function.
+ * @param options - `dispatch` is required. `channelName`, `appId`, and `maxSeen` are optional.
+ * @returns The middleware, a presence check (`hasOtherTabs`), and a `close` function.
  * @example
  * ```ts
  * const sync = createBroadcastChannelSync({ dispatch: (event) => client.dispatch(event) });

@@ -52,7 +52,7 @@ export interface WebStorageContinuityOptions {
 }
 
 /** The object {@link createWebStorageContinuity} returns: a middleware that persists events,
- * a `replay` function and a `clear` function. */
+ * a `replay` function, and a `clear` function. */
 export interface WebStorageContinuity {
   /** Persists each domain event it observes whose type is on the persisted list (see
    * {@link createWebStorageContinuity}), then always passes every event through
@@ -117,24 +117,25 @@ async function writeLog(store: AsyncKeyValueStore, key: string, log: DomainEvent
 }
 
 /**
- * Builds a {@link MiddlewareAdapter} that persists domain events to a durable async key-value
- * store (IndexedDB by default) and a `replay` function to rehydrate a `StateAdapter` from that log
- * after a page reload. This is an event-log/replay design rather than a `ChatState` snapshot:
- * `ChatState` is held differently by every `StateAdapter` implementation (for example in memory
- * or in a Redux store), while the `DomainEvent` stream feeding all of them is the one
+ * Builds a {@link @salesforce/chat-sdk-core!MiddlewareAdapter} that persists domain events to a
+ * durable async key-value store (IndexedDB by default) and a `replay` function to rehydrate a
+ * `StateAdapter` from that log after a page reload. This is an event-log/replay design rather than
+ * a `ChatState` snapshot: `ChatState` is held differently by every `StateAdapter` implementation
+ * (for example in memory or in a Redux store), while the `DomainEvent` stream feeding all of them
+ * is the one
  * shape-agnostic layer this adapter can persist and replay against.
  *
  * Only events of these types are persisted, and only when they carry a
  * `conversationEntry.identifier`: `message`, `streaming:token`, `typing:started`,
  * `typing:stopped`, `participant:changed`, `conversation:closed`, `session:statusChanged`,
- * `delivery:ack`, `read:ack`, `queue:position` and `routing:result`. Other events are not
+ * `delivery:ack`, `read:ack`, `queue:position`, and `routing:result`. Other events are not
  * persisted, including events from plugins. Storage errors (a full quota, blocked access, corrupt
- * data) never throw from persist, replay or clear: a failed write is skipped, an unreadable log is
- * treated as empty and a failed clear is ignored. Construction can still throw. With the
+ * data) never throw from persist, replay, or clear: a failed write is skipped, an unreadable log is
+ * treated as empty, and a failed clear is ignored. Construction can still throw. With the
  * `'localstorage'` or `'sessionstorage'` backend, reading `globalThis.localStorage` or
  * `globalThis.sessionStorage` throws when the browser blocks storage.
  *
- * @param options - Backend, key and size settings. All fields have defaults.
+ * @param options - Backend, key, and size settings. All fields are optional.
  * @returns The persisting `middleware`, plus `replay` and `clear`.
  * @example
  * ```ts
@@ -166,9 +167,10 @@ export function createWebStorageContinuity(
   // `middleware.process` synchronously — every replayed event would otherwise get persisted a
   // second time right back into the same log it just came from, doubling it on every reload. A
   // doubled log would replay duplicate `streaming:token`s onto the same placeholder message,
-  // corrupting its accumulated text further on each subsequent reload. Set for the duration of the synchronous `replay()` loop below so
-  // `process()` can recognize a replayed event and skip persisting it, mirroring
-  // `adapter-broadcast-channel`'s `pendingInbound` guard for the same re-entrancy shape.
+  // corrupting its accumulated text further on each subsequent reload. Set for the duration of the
+  // synchronous `replay()` loop below so `process()` can recognize a replayed event and skip
+  // persisting it, mirroring `adapter-broadcast-channel`'s `pendingInbound` guard for the same
+  // re-entrancy shape.
   let isReplaying = false;
 
   return {

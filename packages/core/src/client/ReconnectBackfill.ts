@@ -71,7 +71,7 @@ export class ReconnectBackfill {
   private readonly seenEntries = new Set<string>();
   private readonly conversationIds = new Set<ConversationId>();
 
-  /** @param options - The REST fetch, the dispatch hook and optional bounds. */
+  /** @param options - The REST fetch, the dispatch hook, and optional bounds. */
   constructor(options: ReconnectBackfillOptions) {
     this.options = options;
     this.maxSeenEntries = options.maxSeenEntries ?? DEFAULT_MAX_SEEN_ENTRIES;

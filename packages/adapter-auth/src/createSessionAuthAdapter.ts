@@ -29,9 +29,10 @@ export interface SessionAuthAccessTokenResponse {
 /** Options for {@link createSessionAuthAdapter}. Only `developerName` is required. */
 export interface SessionAuthAdapterOptions {
   /**
-   * Salesforce `myDomain` base URL, e.g. `https://example.my.salesforce.com`. Omit (or pass an empty
-   * string) when the adapter runs in an iframe served from the same origin as the domain; the
-   * request then goes to a relative path and rides on the session cookie. The exchange never happens cross-origin in the supported deployments.
+   * Salesforce `myDomain` base URL, e.g. `https://example.my.salesforce.com`. Omit (or pass an
+   * empty string) when the adapter runs in an iframe served from the same origin as the domain;
+   * the request then goes to a relative path and rides on the session cookie. The exchange never
+   * happens cross-origin in the supported deployments.
    */
   myDomainUrl?: string;
   /** `EmbeddedServiceConfig.DeveloperName` of the MIAW deployment; sent as `developerName`. */
@@ -106,13 +107,13 @@ async function fetchSessionAccessToken(
  * clears it. `continuation()` re-runs the exchange and replaces the cache, so a 401 recovery path
  * can refresh the token without a host round-trip.
  *
- * @param options - The deployment name, plus optional domain, client and fetch settings.
+ * @param options - The deployment name, plus optional domain, client, and fetch settings.
  * @returns An `AuthAdapter`. Its methods behave as follows.
  * - `getAccessToken()` returns the cached token, or runs the exchange. Concurrent calls share one
  *   request.
  * - `getLastEventId()` returns the `lastEventId` of the latest exchange, or `undefined`.
  * - `revoke()` clears the cached token and `lastEventId`. It makes no network call.
- * - `continuation()` runs the exchange again, replaces the cache and returns the new token.
+ * - `continuation()` runs the exchange again, replaces the cache, and returns the new token.
  *
  * @throws An `ApiError` from `getAccessToken()` or `continuation()` when the endpoint answers
  * with a non-2xx status.

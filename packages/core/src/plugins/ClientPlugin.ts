@@ -47,9 +47,11 @@ export interface PluginContext<Ops extends PluginOperationDefs = Record<never, n
    *
    * @param method - HTTP method, for example `GET`.
    * @param path - Path relative to the API base path, or to `options.basePath` if set.
-   * @param options - Query, body, headers, base path and auth settings.
+   * @param options - Query, body, headers, base path, and auth settings.
    * @returns The successful (2xx) `Response`.
    * @throws {@link ApiError} If the response is not 2xx.
+   * @throws {@link MissingAuthAdapterError} If the request needs auth and the client has no
+   * `AuthAdapter`.
    */
   request(method: string, path: string, options?: PluginRequestOptions): Promise<Response>;
   /**

@@ -5,7 +5,7 @@ import type { TypingIndicatorInfo } from './useTypingIndicator';
 /** Props for {@link TypingIndicator}. */
 export interface TypingIndicatorProps {
   /** Children-as-function — see {@link MessageList} for the pattern this package uses
-   * consistently. It receives the current typing state. It re-runs on any `ChatState` change. */
+   * consistently. Receives the current typing state and re-runs on any `ChatState` change. */
   children: (info: TypingIndicatorInfo) => ReactNode;
 }
 

@@ -3,8 +3,9 @@ import type { ChatClient } from '@salesforce/chat-sdk-core';
 import { ChatContext } from './ChatContext';
 
 /**
- * Returns the {@link ChatClient} provided by the nearest `ChatProvider`. Throws
- * if called outside one, since every other hook in this package depends on a client existing.
+ * Returns the {@link @salesforce/chat-sdk-core!ChatClient} provided by the nearest `ChatProvider`.
+ * Throws if called outside one, since every other hook in this package depends on a client
+ * existing.
  *
  * @returns The client passed to the nearest `ChatProvider`.
  * @throws Error when no `ChatProvider` is above the caller.

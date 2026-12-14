@@ -49,6 +49,7 @@ export interface SseConversationEntry {
 export interface UnknownSseEnvelope {
   /** The envelope as received. */
   envelope: SseEnvelope;
-  /** The `entryPayload` of the envelope's entry, parsed from JSON. Its shape is unknown. */
+  /** The `entryPayload` of the envelope's entry, parsed from JSON, or `null` when it is not valid
+   * JSON. Its shape is unknown. */
   parsedEntryPayload: JsonValue;
 }

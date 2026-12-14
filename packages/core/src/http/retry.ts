@@ -71,7 +71,7 @@ const IDEMPOTENT_METHODS = new Set(['GET', 'HEAD', 'PUT', 'DELETE', 'OPTIONS']);
 const NEVER_RETRIED = new Set([401, 403]);
 
 /**
- * Merges client-level options, defaults and a request's own setting. Returns `undefined` when the
+ * Merges client-level options, defaults, and a request's own setting. Returns `undefined` when the
  * request must not be retried (retry not configured, disabled for it, or unsafe method).
  *
  * @internal

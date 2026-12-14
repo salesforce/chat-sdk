@@ -115,7 +115,7 @@ export class MessagesFacade {
   }
 
   /**
-   * Sends a message (text, a choice response or a form response) in a conversation. The send
+   * Sends a message (text, a choice response, or a form response) in a conversation. The send
    * first passes the send gate, which may hold it until the conversation is open for sending.
    * When the service accepts the message, the client dispatches a local `message` event for it,
    * so `client.state` shows the message without waiting for the stream.
@@ -126,8 +126,8 @@ export class MessagesFacade {
    * @param options - Optional `signal` that aborts a send still held by the gate.
    * @returns The service's 202 response, with one acknowledgement per entry.
    * @throws {SendGateError} When the gate refuses or drops the send. The `reason` says why.
-   * @throws {ApiError} When the service refuses the send. `isConversationClosed` is true for a
-   * send to a closed conversation.
+   * @throws {@link ApiError} When the service refuses the send. `isConversationClosed` is true for
+   * a send to a closed conversation.
    *
    * @example
    * ```ts
@@ -175,7 +175,7 @@ export class MessagesFacade {
    * @param options - Optional `signal` that aborts a send still held by the gate.
    * @returns The service's 202 response, with one acknowledgement per entry.
    * @throws {SendGateError} When the gate refuses or drops the send. The `reason` says why.
-   * @throws {ApiError} When the service refuses the send.
+   * @throws {@link ApiError} When the service refuses the send.
    */
   sendFile(
     conversationId: ConversationId,
@@ -204,7 +204,7 @@ export class MessagesFacade {
    * @param kind - `'started'` or `'stopped'`.
    * @param id - A client-generated id for this indicator entry.
    * @returns A promise that resolves when the service accepts the indicator.
-   * @throws {ApiError} When the service refuses the request.
+   * @throws {@link ApiError} When the service refuses the request.
    */
   sendTypingIndicator(
     conversationId: ConversationId,
@@ -224,7 +224,7 @@ export class MessagesFacade {
    * @param request - The acknowledgements. The service allows at most 25 in `acks`; the client
    * does not check this.
    * @returns A promise that resolves when the service accepts the request.
-   * @throws {ApiError} When the service refuses the request.
+   * @throws {@link ApiError} When the service refuses the request.
    */
   acknowledge(conversationId: ConversationId, request: AcknowledgeEntriesRequest): Promise<void> {
     return this.http.acknowledgeEntries(conversationId, request);

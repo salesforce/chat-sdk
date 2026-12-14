@@ -13,7 +13,8 @@ export type { SseEventHandler };
  * that a fake implementation satisfying this type also satisfies theirs in tests. */
 type FetchLike = (url: string | URL, init: RequestInit) => Promise<Response>;
 
-/** Reconnect delay settings for {@link SseClient}. The delay doubles with each failed attempt. */
+/** Reconnect delay settings for {@link SseClient}. The delay doubles with each failed attempt, up
+ * to `maxDelayMs`, with jitter. */
 export interface SseClientBackoffOptions {
   /** Delay before the first reconnect attempt, in ms. Default 1000. */
   initialDelayMs?: number;
@@ -65,8 +66,9 @@ export interface SseClientOptions {
   backoff?: SseClientBackoffOptions;
   /**
    * Extra SSE `event:` names to listen for, beyond the built-in set. A frame under one of these
-   * names is parsed as an {@link SseEnvelope} like any built-in frame and is never reported as
-   * `sse:unrecognizedEvent`. Names that are already built in, or duplicated, are harmless.
+   * names is parsed as an {@link @salesforce/chat-sdk-types!SseEnvelope} like any built-in frame
+   * and is never reported as `sse:unrecognizedEvent`. Names that are already built in, or
+   * duplicated, are harmless.
    */
   additionalEventNames?: readonly string[];
   /**
@@ -253,7 +255,7 @@ export class SseClient {
   /** Set once `maxReconnectAttempts` is exhausted; the next `connect()` starts the count over. */
   private terminated = false;
 
-  /** @param options - Connection, auth and reconnect settings; see {@link SseClientOptions}. */
+  /** @param options - Connection, auth, and reconnect settings; see {@link SseClientOptions}. */
   constructor(options: SseClientOptions) {
     this.options = options;
     this.backoff = { ...DEFAULT_BACKOFF, ...options.backoff };

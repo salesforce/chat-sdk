@@ -21,7 +21,7 @@ export type MinimalStore<S> = Pick<Store<S>, 'dispatch' | 'subscribe' | 'getStat
 
 /** Options for the "host store mounts `chatReducer` somewhere other than `state.chat`" case. */
 export interface CreateReduxStateAdapterOptions<S> {
-  /** The host's Redux store. Only `dispatch`, `subscribe` and `getState` are used. */
+  /** The host's Redux store. Only `dispatch`, `subscribe`, and `getState` are used. */
   store: MinimalStore<S>;
   /** Selects this package's slice state out of the host's root state. */
   selectChatState: (state: S) => ChatState;
@@ -30,14 +30,14 @@ export interface CreateReduxStateAdapterOptions<S> {
   sliceRegistry?: SliceRegistry;
 }
 
-/** {@link StateAdapter} plus the extra surface a Redux-backed adapter needs: a way to feed it
- * domain events (mirroring `InMemoryStateAdapter.handleDomainEvent`) and a way to set connection
- * status, since neither is part of the core `StateAdapter` contract. */
+/** {@link @salesforce/chat-sdk-core!StateAdapter} plus the extra surface a Redux-backed adapter
+ * needs: a way to feed it domain events (mirroring `InMemoryStateAdapter.handleDomainEvent`) and
+ * a way to set connection status, since neither is part of the core `StateAdapter` contract. */
 export interface ReduxStateAdapter extends StateAdapter {
   /** Dispatches `event` into the slice, where core's `reduceChatState` applies it. Not auto-wired by
    * `ChatClient` for adapters supplied via `stateAdapter` (only its own built-in
    * `InMemoryStateAdapter` gets that treatment) — register this yourself via
-   * `client.addEventListener({ predicate: () => true }, (event) => adapter.handleDomainEvent(event))`.
+   * `client.addEventListener({ predicate: () => true }, (e) => adapter.handleDomainEvent(e))`.
    * It skips events that core's reducer ignores, unless plugin state slices are registered. */
   handleDomainEvent(event: DomainEvent): void;
   /** Dispatches a connection-status change. Call this around `connect()`/`disconnect()` the same
@@ -142,8 +142,8 @@ function buildAdapter<S>(
 }
 
 /**
- * Builds a {@link StateAdapter} (plus a couple of Redux-specific extras — see
- * {@link ReduxStateAdapter}) backed by dispatching `chatSlice` actions into a Redux store.
+ * Builds a {@link @salesforce/chat-sdk-core!StateAdapter} (plus a couple of Redux-specific extras
+ * — see {@link ReduxStateAdapter}) backed by dispatching `chatSlice` actions into a Redux store.
  *
  * This overload takes a bare store whose state exposes `chat: ChatState` (the shape
  * `configureChatStore` produces). The adapter's `getSnapshot` returns that `ChatState`, and

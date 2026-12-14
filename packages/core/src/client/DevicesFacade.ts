@@ -12,7 +12,7 @@ export class DevicesFacade {
    *
    * @param request - The push service (`APNS` or `FCM`) and the device token it issued.
    * @returns A promise that resolves when the service accepts the registration.
-   * @throws {ApiError} When the service answers with a non-2xx status.
+   * @throws {@link ApiError} When the service answers with a non-2xx status.
    * @throws {MissingAuthAdapterError} When the client has no `AuthAdapter`.
    * @throws {UnsupportedCapabilityError} When the active operation set marks this call
    * unsupported.
@@ -31,7 +31,7 @@ export class DevicesFacade {
    * no body, only the access token.
    *
    * @returns A promise that resolves when the service accepts the request.
-   * @throws {ApiError} When the service answers with a non-2xx status.
+   * @throws {@link ApiError} When the service answers with a non-2xx status.
    * @throws {MissingAuthAdapterError} When the client has no `AuthAdapter`.
    * @throws {UnsupportedCapabilityError} When the active operation set marks this call
    * unsupported.

@@ -10,7 +10,8 @@ import type { AnyStateSlice } from '../state/reduceChatState';
 
 /**
  * Connection state of the event stream, as held in {@link ChatState.connectionStatus}.
- * `ChatClient` sets it around `connect()` and `disconnect()`, and the state reducer sets
+ * With the built-in `InMemoryStateAdapter`, `ChatClient` sets it around `connect()` and
+ * `disconnect()`. A custom adapter must manage it itself. The state reducer sets
  * `disconnected` when a `conversation:closed` event arrives.
  */
 export type ConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'reconnecting';

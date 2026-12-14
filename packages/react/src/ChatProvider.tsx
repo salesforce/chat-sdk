@@ -5,10 +5,10 @@ import { ChatContext } from './ChatContext';
 
 /** Props for {@link ChatProvider}. */
 export interface ChatProviderProps {
-  /** An already-constructed {@link ChatClient}. The provider never constructs a client
-   * itself — the consumer chooses/wires whatever `AuthAdapter`/`StateAdapter` it needs and passes
-   * the instance in here. Hooks and components below the provider read it through
-   * `useChatClient`. */
+  /** An already-constructed {@link @salesforce/chat-sdk-core!ChatClient}. The provider never
+   * constructs a client itself — the consumer chooses/wires whatever `AuthAdapter`/`StateAdapter`
+   * it needs and passes the instance in here. Hooks and components below the provider read it
+   * through `useChatClient`. */
   client: ChatClient;
   /**
    * Whether the provider should call `client.connect()` on mount and `client.disconnect()` on
@@ -26,8 +26,8 @@ export interface ChatProviderProps {
 }
 
 /**
- * Makes an already-constructed {@link ChatClient} available to `useChatClient`
- * and every hook/component built on top of it. Does not construct the client — see
+ * Makes an already-constructed {@link @salesforce/chat-sdk-core!ChatClient} available to
+ * `useChatClient` and every hook/component built on top of it. Does not construct the client — see
  * {@link ChatProviderProps.client}.
  *
  * With `autoConnect` (the default), the provider calls `client.connect()` when it mounts and

@@ -49,7 +49,7 @@ export interface PrimaryHost {
    * @param value - The new value of the topic.
    */
   publish(name: string, value: unknown): void;
-  /** Detaches every secondary, closes their endpoints and stops forwarding. Does not touch the
+  /** Detaches every secondary, closes their endpoints, and stops forwarding. Does not touch the
    * client. */
   close(): void;
 }
@@ -95,7 +95,7 @@ const BUILT_IN_OPERATIONS: Record<string, Operation> = {
  * operations run here — through the primary's send gate, plugins and (later) any transport — so a
  * secondary never needs, or sees, the access token.
  *
- * A secondary can call the `conversations`, `messages` and `devices` methods by name (for example
+ * A secondary can call the `conversations`, `messages`, and `devices` methods by name (for example
  * `messages.send`), plus any extra operations passed in `options.operations`. A call to an unknown
  * name rejects on the secondary with an error that names the unknown operation.
  *

@@ -14,7 +14,8 @@ export class ApiError extends Error {
   readonly endpoint: string;
   /** HTTP method of the request. */
   readonly method: string;
-  /** Raw response body as text, or `null` when the response had none. */
+  /** Raw response body as text, or `null` when the body could not be read. An empty body is
+   * `''`. */
   readonly body: string | null;
   /** `body` parsed as JSON, or `null` when `body` is empty or is not valid JSON. */
   readonly bodyJson: JsonValue | null;
@@ -23,7 +24,8 @@ export class ApiError extends Error {
    * @param params.status - HTTP status code of the response.
    * @param params.endpoint - Path of the request, relative to the API base path.
    * @param params.method - HTTP method of the request.
-   * @param params.body - Raw response body, or `null` when there is none.
+   * @param params.body - Raw response body, or `null` when the body could not be read. An empty
+   * body is `''`.
    */
   constructor(params: { status: number; endpoint: string; method: string; body: string | null }) {
     super(`${params.method} ${params.endpoint} failed with status ${params.status}`);

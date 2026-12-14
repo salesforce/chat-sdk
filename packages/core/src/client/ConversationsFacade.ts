@@ -38,8 +38,8 @@ export class ConversationsFacade {
    * @param request - The create request, including the `conversationId`. `esDeveloperName` is
    * added for you.
    * @returns A promise that resolves when the service accepts the request.
-   * @throws {ApiError} When the service refuses the request. A 409 means a conversation with that
-   * id already exists.
+   * @throws {@link ApiError} When the service refuses the request. A 409 means a conversation with
+   * that id already exists.
    *
    * @example
    * ```ts
@@ -55,7 +55,7 @@ export class ConversationsFacade {
    *
    * @param conversationId - The conversation to close.
    * @returns A promise that resolves when the service accepts the request.
-   * @throws {ApiError} When the service refuses the request.
+   * @throws {@link ApiError} When the service refuses the request.
    */
   close(conversationId: ConversationId): Promise<void> {
     return this.http.closeConversation(conversationId, { esDeveloperName: this.esDeveloperName });
@@ -66,7 +66,7 @@ export class ConversationsFacade {
    *
    * @param conversationId - The conversation whose session to end.
    * @returns A promise that resolves when the service accepts the request.
-   * @throws {ApiError} When the service refuses the request.
+   * @throws {@link ApiError} When the service refuses the request.
    */
   endSession(conversationId: ConversationId): Promise<void> {
     return this.http.endSession(conversationId, { esDeveloperName: this.esDeveloperName });
@@ -77,7 +77,7 @@ export class ConversationsFacade {
    *
    * @param conversationId - The conversation to look up.
    * @returns The conversation id and its `routingStatus`.
-   * @throws {ApiError} When the service refuses the request.
+   * @throws {@link ApiError} When the service refuses the request.
    */
   getRoutingStatus(conversationId: ConversationId): Promise<ConversationRoutingStatusResponse> {
     return this.http.getRoutingStatus(conversationId);
@@ -88,7 +88,7 @@ export class ConversationsFacade {
    *
    * @param query - Optional filters, such as `inclClosedConvs` and `limit`.
    * @returns The matching conversations and the counts of open and closed conversations found.
-   * @throws {ApiError} When the service refuses the request.
+   * @throws {@link ApiError} When the service refuses the request.
    *
    * @example
    * ```ts
@@ -105,9 +105,9 @@ export class ConversationsFacade {
    * them.
    *
    * @param conversationId - The conversation to read.
-   * @param query - Optional paging, time range, direction and entry type filter.
+   * @param query - Optional paging, time range, direction, and entry type filter.
    * @returns The matching entries. By default the newest entries come first.
-   * @throws {ApiError} When the service refuses the request.
+   * @throws {@link ApiError} When the service refuses the request.
    */
   listEntries(
     conversationId: ConversationId,
@@ -121,7 +121,7 @@ export class ConversationsFacade {
    *
    * @param conversationId - The conversation whose transcript to fetch.
    * @returns The transcript as a `Blob`.
-   * @throws {ApiError} When the service refuses the request.
+   * @throws {@link ApiError} When the service refuses the request.
    */
   getTranscript(conversationId: ConversationId): Promise<Blob> {
     return this.http.getTranscript(conversationId, { esDeveloperName: this.esDeveloperName });

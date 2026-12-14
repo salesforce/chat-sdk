@@ -24,7 +24,7 @@ export interface StaticContentText {
   text: string;
 }
 
-/** A link preview: a URL with an optional title, description and image. */
+/** A link preview: a URL with an optional title, description, and image. */
 export interface StaticContentRichLink {
   /** The format discriminator. Always `'RichLink'`. */
   formatType: 'RichLink';
@@ -119,7 +119,7 @@ export type StaticContentPayload =
   | StaticContentExternalAttachments
   | StaticContentWebView;
 
-/** A message with fixed content: text, a link, attachments or a web view. Sent and received. */
+/** A message with fixed content: text, a link, attachments, or a web view. Sent and received. */
 export interface StaticContentMessage {
   /** The message type discriminator. Always `'StaticContentMessage'`. */
   messageType: 'StaticContentMessage';
@@ -129,9 +129,9 @@ export interface StaticContentMessage {
   inReplyToMessageId?: Uuid | null;
   /** CRM records that back the attachments of the message. */
   references?: MessageReference[];
-  /** Undocumented. Observed as `null` in every sample we have. */
+  /** Undocumented. Observed as `null` in every captured sample. */
   customHandlingType?: string | null;
-  /** Undocumented. Observed as `null` in every sample we have. */
+  /** Undocumented. Observed as `null` in every captured sample. */
   contentCategory?: string | null;
   /** The content. Narrow on `formatType`. */
   staticContent: StaticContentPayload;
@@ -141,7 +141,7 @@ export interface StaticContentMessage {
 // ChoicesMessage (receive-only)
 // ---------------------------------------------------------------------------
 
-/** One option of a button, quick-reply or carousel choice. */
+/** One option of a button, quick-reply, or carousel choice. */
 export interface ChoiceOption {
   /** The ID to send back in a {@link SelectedOption} when the user picks this option. */
   optionIdentifier: string;

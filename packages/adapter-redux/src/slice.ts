@@ -54,7 +54,7 @@ export function createSliceRegistry(slices: readonly AnyStateSlice[] = []): Slic
  * store: the reducer reads it live.
  *
  * The slice is named `chat`. Its actions are `domainEventReceived`, `connectionStatusChanged`,
- * `conversationReset` and `slicesRegistered`.
+ * `conversationReset`, and `slicesRegistered`.
  *
  * @param registry - The plugin slice registry. Defaults to an empty one.
  * @returns A Redux Toolkit slice. Mount `slice.reducer` at `state.chat`.
@@ -189,7 +189,8 @@ export const selectTypingParticipants = (state: RootStateWithChat): string[] =>
  * changes. */
 export const selectExt = (state: RootStateWithChat): PluginStateMap => state.chat.ext;
 
-/** Type of `ext[K]`: from {@link PluginStateMap} when the key is declared there, else `unknown`. */
+/** Type of `ext[K]`: from {@link @salesforce/chat-sdk-core!PluginStateMap} when the key is
+ * declared there, else `unknown`. */
 export type ExtValue<K extends string> = K extends keyof PluginStateMap
   ? PluginStateMap[K]
   : unknown;

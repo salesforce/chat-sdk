@@ -84,7 +84,7 @@ const STATE_AFFECTING_EVENT_TYPES: ReadonlySet<DomainEvent['type']> = new Set([
 /** Whether {@link reduceChatState} may change state for `event`. That holds for the event types
  * `message`, `streaming:token`, `typing:started`, `typing:stopped`, `participant:changed`,
  * `delivery:ack`, `read:ack`, `queue:position`, `routing:result`, `session:statusChanged`,
- * `conversation:closed` and `auth:sessionDiscarded`.
+ * `conversation:closed`, and `auth:sessionDiscarded`.
  *
  * @param event - The event to check.
  * @returns `false` when the event is a guaranteed no-op for core state. Plugin state slices are

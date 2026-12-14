@@ -266,10 +266,16 @@ function returning and the claim, the sibling's id wins, no conversation is crea
 `snapshot.conversationId`.
 
 Return a fresh id every time. When a conversation closes, its stored id is cleared, so returning the
-closed conversation's id for the restart would try to create it again. The server expects a UUID;
-the controller only checks that the value is a non-empty string. If the function throws or returns
-an empty string, the bootstrap fails (`status: 'error'`, and `start()` retries it), the same as a
-failing `createParams`. It never silently falls back to a generated id.
+closed conversation's id for the restart would try to create it again. Ids are expected to be UUIDs
+(the SDK's own are); the controller only requires a non-empty string, and logs a `warn`
+(`lifecycle.claim`) when the value is not UUID-shaped. If the function throws or returns an empty
+string, the bootstrap fails (`status: 'error'`), the same as a failing `createParams`. It never
+silently falls back to a generated id.
+
+Known limitation: once the connection is up, `start()` does not yet reconnect, so retrying after a
+failure in the claim or create step (a failing supplier or `createParams`, or a failed create) runs
+against a disconnected client. A failure earlier in the bootstrap, such as the resume list call,
+retries correctly. This is tracked separately.
 
 ### Knowing the conversation id from creation
 
@@ -278,6 +284,11 @@ Once a conversation is active, the `conversation:started` domain event (`{ conve
 after the claim (whether the conversation was created, joined, or resumed), and
 `client.conversations.create` dispatches it when a create succeeds, including a create forwarded from
 a secondary. A secondary mirrors it through `servePrimary` with the rest of the state and events.
+
+Any successful `conversations.create` makes that id the active `ChatState.conversationId`, even if
+another conversation is on screen. An app that creates a second conversation in the background will
+see the active id switch as soon as the create succeeds, before any traffic arrives. This matches
+the existing rule that the latest `message` wins, just earlier.
 
 ```ts
 client.addEventListener('conversation:started', (event) => {

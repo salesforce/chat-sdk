@@ -67,6 +67,9 @@ To choose the id of each new conversation, pass `conversationId: () => string | 
 It is read at create time, and only when nothing was resumed, stored, or claimed by another tab
 (precedence: resumed, then stored or claimed, then yours, then generated). Return a fresh id each
 time. The id is in `useConversation().conversationId` from creation, before the first message.
+Ids are expected to be UUIDs; a warning is logged when the value is not UUID-shaped. Any successful
+`conversations.create` makes that id the active one, so creating a second conversation in the
+background switches `useConversation().conversationId` right away.
 
 Part of the Salesforce Chat SDK monorepo. See the [repo README](../../README.md) for the full
 package list and the `examples/react-client` reference app.

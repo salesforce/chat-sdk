@@ -8,27 +8,19 @@ import type {
   ListConversationsResponse,
 } from '@salesforce/chat-sdk-types';
 import type { DomainEvent } from '../events/DomainEvent';
+import { buildConversationStartedEvent } from '../events/conversationStarted';
 import type { HttpClient } from '../http/HttpClient';
-
-/**
- * Builds the `conversation:started` event that makes `conversationId` the active conversation in
- * `ChatState`. Exported for plugins that create a conversation by some other route than
- * `conversations.create` (for example `modality.create`) and want the id known from creation;
- * dispatch it with `client.dispatch`.
- */
-export function buildConversationStartedEvent(conversationId: ConversationId): DomainEvent {
-  return { type: 'conversation:started', conversationId };
-}
 
 /** `client.conversations.*` — thin pass-through to {@link HttpClient}'s conversation-lifecycle
  * methods, plus the `esDeveloperName` this client was constructed with so callers don't have to
  * repeat it on every call. A successful `create` also dispatches `conversation:started`, so the
- * new conversation's id is in `ChatState` before its first message. */
+ * new conversation's id is in `ChatState` before its first message. Without a `dispatch` function
+ * (`ChatClient` always passes one), `create` does not announce `conversation:started`. */
 export class ConversationsFacade {
   constructor(
     private readonly http: HttpClient,
     private readonly esDeveloperName: string,
-    private readonly dispatch: (event: DomainEvent) => void,
+    private readonly dispatch: (event: DomainEvent) => void = () => {},
   ) {}
 
   async create(request: Omit<CreateConversationRequest, 'esDeveloperName'>): Promise<void> {

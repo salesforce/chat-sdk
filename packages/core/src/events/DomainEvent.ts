@@ -21,8 +21,8 @@ interface BaseDomainEvent {
   conversationId: Uuid;
   /** The raw SSE envelope this event was derived from, if any — kept for consumers that need
    * access to fields this SDK doesn't normalize (e.g. `channelPlatformKey`). Absent for events
-   * synthesized from REST responses rather than SSE (currently none, but keeps the shape honest
-   * for `transport:error`, which can fire from either transport). */
+   * synthesized locally with nothing to derive one from, such as `conversation:started`, whose
+   * missing envelope is also what keeps it tab-local. */
   sourceEnvelope?: SseEnvelope;
 }
 
@@ -99,12 +99,12 @@ export interface ConversationClosedDomainEvent extends BaseDomainEvent {
  * lifecycle controller dispatches it after claiming an id (whether it created, joined, or resumed
  * that conversation), and `client.conversations.create` dispatches it once a create succeeds. It is
  * how `ChatState.conversationId` (and so every secondary mirroring it) learns the id from the
- * start of a new chat. It is synthesized locally, with no `sourceEnvelope`, so cross-tab relay and
- * persistence (both keyed on an entry identifier) neither relay nor store it.
+ * start of a new chat. It is synthesized locally, so `buildConversationStartedEvent` omits the
+ * (optional) `sourceEnvelope` key entirely, and cross-tab relay and persistence (both keyed on an
+ * entry identifier from it) neither relay nor store it.
  */
-export interface ConversationStartedDomainEvent {
+export interface ConversationStartedDomainEvent extends BaseDomainEvent {
   type: 'conversation:started';
-  conversationId: Uuid;
 }
 
 /**

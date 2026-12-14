@@ -1,21 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { DomainEvent } from '../events/DomainEvent';
 import type { HttpClient } from '../http/HttpClient';
-import * as core from '../index';
-import { ConversationsFacade, buildConversationStartedEvent } from './ConversationsFacade';
-
-describe('buildConversationStartedEvent', () => {
-  it('builds a conversation:started event for the id', () => {
-    expect(buildConversationStartedEvent('conv-1')).toEqual({
-      type: 'conversation:started',
-      conversationId: 'conv-1',
-    });
-  });
-
-  it('is part of the package entry point', () => {
-    expect(core.buildConversationStartedEvent).toBe(buildConversationStartedEvent);
-  });
-});
+import { ConversationsFacade } from './ConversationsFacade';
 
 describe('ConversationsFacade.create', () => {
   const setup = (createConversation: ReturnType<typeof vi.fn>) => {
@@ -52,5 +38,20 @@ describe('ConversationsFacade.create', () => {
     await expect(facade.create({ conversationId: 'conv-1' })).rejects.toThrow('boom');
 
     expect(dispatch).not.toHaveBeenCalled();
+  });
+
+  it('still creates, without announcing, when constructed without a dispatcher', async () => {
+    const createConversation = vi.fn().mockResolvedValue(undefined);
+    const facade = new ConversationsFacade(
+      { createConversation } as unknown as HttpClient,
+      'MyDeployment',
+    );
+
+    await expect(facade.create({ conversationId: 'conv-1' })).resolves.toBeUndefined();
+
+    expect(createConversation).toHaveBeenCalledWith({
+      conversationId: 'conv-1',
+      esDeveloperName: 'MyDeployment',
+    });
   });
 });

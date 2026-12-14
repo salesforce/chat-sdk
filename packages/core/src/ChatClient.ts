@@ -286,7 +286,7 @@ export class ChatClient {
    * Wires the HTTP client, event registry, middleware, and state adapter. It makes no network call.
    *
    * @param options - Client configuration.
-   * @throws {PluginConfigurationError} When the plugins are invalid, or are combined with an
+   * @throws {@link PluginConfigurationError} When the plugins are invalid, or are combined with an
    * injected `httpClient` or `sseClient` in a way the client cannot apply.
    */
   constructor(options: ChatClientOptions) {
@@ -567,7 +567,7 @@ export class ChatClient {
    * stream already delivered); a failed backfill is reported as a `transport:error` event.
    *
    * @returns A promise that resolves when the stream is open.
-   * @throws {Error} In any of these cases:
+   * @throws {@link Error} In any of these cases:
    * - No `AuthAdapter` was supplied at construction and no `sseClient` was injected.
    * - `AuthAdapter.getAccessToken()` rejects. The rejection propagates unchanged.
    * - The stream cannot open, or `disconnect()` is called first (an `AbortError`).
@@ -919,7 +919,7 @@ export type ChatClientWith<P extends readonly AnyClientPlugin[]> = {
  *
  * @param options - Client configuration, including the plugins.
  * @returns The client, typed with each plugin's `extend` members and state slice.
- * @throws {PluginConfigurationError} When the plugins are invalid.
+ * @throws {@link PluginConfigurationError} When the plugins are invalid.
  *
  * @example
  * ```ts

@@ -64,7 +64,7 @@ export interface SendGate {
    * @param task - Performs the send. Called at most once.
    * @param options - Optional `signal` to abort a held send.
    * @returns The result of `task`.
-   * @throws {SendGateError} When the gate refuses or drops the send before `task` runs.
+   * @throws {@link SendGateError} When the gate refuses or drops the send before `task` runs.
    */
   run<T>(
     conversationId: string,
@@ -115,7 +115,7 @@ export class BlockingSendGate implements SendGate {
   /**
    * Calls `task` if the conversation is open for sending.
    *
-   * @throws {SendGateError} With reason `blocked` when it is not. The promise rejects; nothing is
+   * @throws {@link SendGateError} With reason `blocked` when it is not. The promise rejects; nothing is
    * held.
    */
   run<T>(conversationId: string, messageId: string, task: () => Promise<T>): Promise<T> {
@@ -172,7 +172,7 @@ export class PendingQueueSendGate implements SendGate {
    * Otherwise holds the send in the conversation's FIFO queue until `flush` finds the
    * conversation open.
    *
-   * @throws {SendGateError} With reason `aborted` if `options.signal` is already aborted when the
+   * @throws {@link SendGateError} With reason `aborted` if `options.signal` is already aborted when the
    * send would have to be held, or aborts while it is held, `timeout` after `timeoutMs`,
    * `cancelled` after `cancel`, or the reason given to `rejectPending`.
    */

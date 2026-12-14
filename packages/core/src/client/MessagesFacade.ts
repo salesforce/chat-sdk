@@ -125,7 +125,7 @@ export class MessagesFacade {
    * is the id the gate uses for {@link MessagesFacade.cancel}.
    * @param options - Optional `signal` that aborts a send still held by the gate.
    * @returns The service's 202 response, with one acknowledgement per entry.
-   * @throws {SendGateError} When the gate refuses or drops the send. The `reason` says why.
+   * @throws {@link SendGateError} When the gate refuses or drops the send. The `reason` says why.
    * @throws {@link ApiError} When the service refuses the send. `isConversationClosed` is true for
    * a send to a closed conversation.
    *
@@ -174,7 +174,7 @@ export class MessagesFacade {
    * @param fileData - The file content.
    * @param options - Optional `signal` that aborts a send still held by the gate.
    * @returns The service's 202 response, with one acknowledgement per entry.
-   * @throws {SendGateError} When the gate refuses or drops the send. The `reason` says why.
+   * @throws {@link SendGateError} When the gate refuses or drops the send. The `reason` says why.
    * @throws {@link ApiError} When the service refuses the send.
    */
   sendFile(

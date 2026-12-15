@@ -80,8 +80,8 @@ export function createDevAuthAdapter(options: DevAuthAdapterOptions): AuthAdapte
     message: unauthenticated
       ? "createDevAuthAdapter({ mode: 'unauthenticated' }) is deprecated and will be removed in " +
         'a future release. Use createGuestAuthAdapter() instead.'
-      : 'createDevAuthAdapter() is for local dev/prototyping only — never use it in production. ' +
-        'Use createRestAuthAdapter() instead.',
+      : 'createDevAuthAdapter() is for local dev/prototyping only — never use it in ' +
+        'production. Use createRestAuthAdapter() instead.',
   });
 
   if (options.mode === 'staticToken') {

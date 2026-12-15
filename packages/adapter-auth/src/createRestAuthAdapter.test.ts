@@ -289,7 +289,13 @@ describe('createRestAuthAdapter', () => {
 
       await expect(adapter.getAccessToken()).rejects.toBe(failure);
       expect(fetchImpl).not.toHaveBeenCalled();
-      expect(logger.log).toHaveBeenCalledWith(expect.objectContaining({ level: 'error' }));
+      expect(logger.log).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          level: 'error',
+          area: 'adapterAuth.restAdapter.captcha',
+          error: failure,
+        }),
+      );
     });
   });
 

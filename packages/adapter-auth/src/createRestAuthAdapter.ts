@@ -93,7 +93,7 @@ async function postToBackend(
  * Adds the JSON `{ context, captchaToken }` body to the token request; `captchaToken` is present
  * only when `getCaptchaToken` resolves to a value. A throw here is a caller error (for example a
  * circular `context`, invalid headers, or a failing `getCaptchaToken`). It is logged at `error`,
- * then rethrown.
+ * under the area of the step that failed, then rethrown.
  */
 async function withClientContext(
   fetchOptions: RequestInit | undefined,
@@ -101,16 +101,27 @@ async function withClientContext(
   getCaptchaToken: RestAuthAdapterOptions['getCaptchaToken'],
   logger: Logger,
 ): Promise<RequestInit | undefined> {
+  const method = (fetchOptions?.method ?? 'POST').toUpperCase();
+  if (method === 'GET' || method === 'HEAD') {
+    return fetchOptions;
+  }
+  // A body the caller set themselves wins; do not replace it.
+  if (fetchOptions?.body !== undefined && fetchOptions.body !== null) {
+    return fetchOptions;
+  }
+  let captchaToken: string | undefined;
   try {
-    const method = (fetchOptions?.method ?? 'POST').toUpperCase();
-    if (method === 'GET' || method === 'HEAD') {
-      return fetchOptions;
-    }
-    // A body the caller set themselves wins; do not replace it.
-    if (fetchOptions?.body !== undefined && fetchOptions.body !== null) {
-      return fetchOptions;
-    }
-    const captchaToken = await getCaptchaToken?.();
+    captchaToken = await getCaptchaToken?.();
+  } catch (error) {
+    logger.log({
+      level: 'error',
+      area: 'adapterAuth.restAdapter.captcha',
+      message: 'Could not get the CAPTCHA token',
+      error,
+    });
+    throw error;
+  }
+  try {
     const body = JSON.stringify({
       context: clientContextForRequest(context),
       ...(captchaToken ? { captchaToken } : {}),

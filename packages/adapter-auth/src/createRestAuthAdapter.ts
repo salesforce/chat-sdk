@@ -60,6 +60,18 @@ export interface RestAuthAdapterOptions {
    * wins). `continuationEndpoint` and `revokeEndpoint` never get it.
    */
   context?: Pick<AccessTokenRequestContext, 'appName'>;
+  /**
+   * Supplies the CAPTCHA verification token that Salesforce requires when reCAPTCHA is enabled for
+   * the deployment. It is called every time the adapter requests a new token from `tokenEndpoint`,
+   * because a CAPTCHA token is single-use. It is not called for a cached token or for
+   * `continuationEndpoint`. When it resolves to a non-empty string, the token is sent in the same
+   * JSON body as `context`, as `{ context, captchaToken }`, and your backend must forward it as
+   * `captchaToken` in its call to Salesforce. When it resolves to `undefined`, nothing is added.
+   * It is neither called nor sent with `GET`/`HEAD` requests or when `fetchOptions.body` is
+   * overridden, for the same reasons `context` is not. When it throws or rejects, the token
+   * request is not sent and the error reaches the caller of `getAccessToken()`.
+   */
+  getCaptchaToken?: () => Promise<string | undefined> | string | undefined;
   /** Where a failure to build the `context` body is reported before that error is rethrown.
    * Defaults to a no-op logger. */
   logger?: Logger;
@@ -78,14 +90,17 @@ async function postToBackend(
 }
 
 /**
- * Adds the JSON `{ context }` body to the token request. A throw here is a caller error (for
- * example a circular `context` or invalid headers). It is logged at `error`, then rethrown.
+ * Adds the JSON `{ context, captchaToken }` body to the token request; `captchaToken` is present
+ * only when `getCaptchaToken` resolves to a value. A throw here is a caller error (for example a
+ * circular `context`, invalid headers, or a failing `getCaptchaToken`). It is logged at `error`,
+ * then rethrown.
  */
-function withClientContext(
+async function withClientContext(
   fetchOptions: RequestInit | undefined,
   context: AccessTokenRequestContext | undefined,
+  getCaptchaToken: RestAuthAdapterOptions['getCaptchaToken'],
   logger: Logger,
-): RequestInit | undefined {
+): Promise<RequestInit | undefined> {
   try {
     const method = (fetchOptions?.method ?? 'POST').toUpperCase();
     if (method === 'GET' || method === 'HEAD') {
@@ -95,7 +110,11 @@ function withClientContext(
     if (fetchOptions?.body !== undefined && fetchOptions.body !== null) {
       return fetchOptions;
     }
-    const body = JSON.stringify({ context: clientContextForRequest(context) });
+    const captchaToken = await getCaptchaToken?.();
+    const body = JSON.stringify({
+      context: clientContextForRequest(context),
+      ...(captchaToken ? { captchaToken } : {}),
+    });
     const headers = new Headers(fetchOptions?.headers);
     if (!headers.has('Content-Type')) {
       headers.set('Content-Type', 'application/json');
@@ -145,8 +164,10 @@ async function fetchAccessToken(
  *
  * `POST` is used by default (rather than `GET`) because minting/exchanging a token is not an
  * idempotent, cacheable read — the same reasoning Salesforce's own access-token endpoints use.
- * Override via `fetchOptions.method` if a given backend prefers `GET`. Note that `context` is not
- * passed with `GET`/`HEAD` (no body), so a `GET` backend gets no `clientName`/`clientVersion`.
+ * Override via `fetchOptions.method` if a given backend prefers `GET`. Note that `context` and
+ * the CAPTCHA token from {@link RestAuthAdapterOptions.getCaptchaToken} are not passed with
+ * `GET`/`HEAD` (no body), so a `GET` backend gets no `clientName`, `clientVersion`, or
+ * `captchaToken`.
  *
  * `getAccessToken()` fetches once, caches the result, and keeps returning the cached token on
  * every subsequent call — per `AuthAdapter`'s doc comment ("may be called on every request"),
@@ -163,7 +184,8 @@ async function fetchAccessToken(
  * @returns An `AuthAdapter`. Its methods behave as follows.
  * - `getAccessToken()` returns the cached token, or fetches one from `tokenEndpoint`. Concurrent
  *   calls share one request. It rejects with an `ApiError` when the backend answers with a non-2xx
- *   status, and it rejects with the original error when the `context` body cannot be built.
+ *   status, and it rejects with the original error when the `context` body cannot be built (which
+ *   includes a failing `getCaptchaToken`).
  * - `getLastEventId()` returns the `lastEventId` of the latest response, or `undefined`.
  * - `revoke()` clears the cached token and `lastEventId`. When `revokeEndpoint` is set, it then
  *   sends a request there and rejects with an `ApiError` on a non-2xx status. The cache is
@@ -192,8 +214,15 @@ export function createRestAuthAdapter(options: RestAuthAdapterOptions): AuthAdap
       return cachedToken;
     }
     if (!pendingFetch) {
-      const tokenFetchOptions = withClientContext(options.fetchOptions, options.context, logger);
-      pendingFetch = fetchAccessToken(options.tokenEndpoint, tokenFetchOptions, fetchImpl)
+      pendingFetch = withClientContext(
+        options.fetchOptions,
+        options.context,
+        options.getCaptchaToken,
+        logger,
+      )
+        .then((tokenFetchOptions) =>
+          fetchAccessToken(options.tokenEndpoint, tokenFetchOptions, fetchImpl),
+        )
         .then(({ accessToken, lastEventId: seed }) => {
           cachedToken = accessToken;
           lastEventId = seed;

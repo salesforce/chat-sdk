@@ -207,6 +207,92 @@ describe('createRestAuthAdapter', () => {
     });
   });
 
+  describe('getCaptchaToken', () => {
+    const tokenEndpoint = 'https://backend.example.com/token';
+
+    function sentBody(call = 0): { context: object; captchaToken?: string } {
+      const [, init] = fetchImpl.mock.calls[call] as [string, RequestInit];
+      return JSON.parse(init.body as string) as { context: object; captchaToken?: string };
+    }
+
+    it('sends the resolved value as captchaToken beside context', async () => {
+      fetchImpl.mockResolvedValue(jsonResponse({ accessToken: 'tok-1' }));
+      await createRestAuthAdapter({
+        tokenEndpoint,
+        getCaptchaToken: () => Promise.resolve('captcha-1'),
+        fetchImpl,
+      }).getAccessToken();
+
+      expect(sentBody()).toMatchObject({ captchaToken: 'captcha-1', context: {} });
+    });
+
+    it.each([undefined, ''])('omits captchaToken when it resolves to %j', async (value) => {
+      fetchImpl.mockResolvedValue(jsonResponse({ accessToken: 'tok-1' }));
+      await createRestAuthAdapter({
+        tokenEndpoint,
+        getCaptchaToken: () => value,
+        fetchImpl,
+      }).getAccessToken();
+
+      expect(sentBody()).not.toHaveProperty('captchaToken');
+    });
+
+    it('asks for a new token on every token request and not for a continuation', async () => {
+      fetchImpl.mockImplementation(() => Promise.resolve(jsonResponse({ accessToken: 'tok-1' })));
+      let n = 0;
+      const getCaptchaToken = vi.fn(() => `captcha-${++n}`);
+      const adapter = createRestAuthAdapter({
+        tokenEndpoint,
+        continuationEndpoint: 'https://backend.example.com/continue',
+        getCaptchaToken,
+        fetchImpl,
+      });
+
+      await adapter.getAccessToken();
+      await adapter.getAccessToken();
+      await adapter.continuation?.();
+      await adapter.revoke?.();
+      await adapter.getAccessToken();
+
+      expect(getCaptchaToken).toHaveBeenCalledTimes(2);
+      expect(sentBody(0).captchaToken).toBe('captcha-1');
+      expect(sentBody(2).captchaToken).toBe('captcha-2');
+    });
+
+    it.each([
+      ['a GET request', { method: 'GET' }],
+      ['a caller-supplied body', { body: '{"mine":true}' }],
+    ])('is not called, and nothing is sent, for %s', async (_name, fetchOptions) => {
+      fetchImpl.mockResolvedValue(jsonResponse({ accessToken: 'tok-1' }));
+      const getCaptchaToken = vi.fn(() => 'captcha-1');
+      await createRestAuthAdapter({
+        tokenEndpoint,
+        fetchOptions,
+        getCaptchaToken,
+        fetchImpl,
+      }).getAccessToken();
+
+      expect(getCaptchaToken).not.toHaveBeenCalled();
+      const [, init] = fetchImpl.mock.calls[0] as [string, RequestInit];
+      expect(String(init.body ?? '')).not.toContain('captcha');
+    });
+
+    it('rejects with the original error and sends nothing when it throws', async () => {
+      const failure = new Error('captcha unavailable');
+      const logger = { log: vi.fn() };
+      const adapter = createRestAuthAdapter({
+        tokenEndpoint,
+        getCaptchaToken: () => Promise.reject(failure),
+        logger,
+        fetchImpl,
+      });
+
+      await expect(adapter.getAccessToken()).rejects.toBe(failure);
+      expect(fetchImpl).not.toHaveBeenCalled();
+      expect(logger.log).toHaveBeenCalledWith(expect.objectContaining({ level: 'error' }));
+    });
+  });
+
   it('caches the token across multiple getAccessToken() calls', async () => {
     fetchImpl.mockResolvedValue(jsonResponse({ accessToken: 'tok-1' }));
     const adapter = createRestAuthAdapter({

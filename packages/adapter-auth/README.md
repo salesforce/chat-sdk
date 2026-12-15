@@ -2,12 +2,14 @@
 
 `AuthAdapter` implementations for `@salesforce/chat-sdk-core`:
 
+- **`createGuestAuthAdapter`** — guest (unauthenticated) chats, the default for Enhanced Chat v2.
+  Calls Salesforce's unauthenticated access-token endpoint directly from the client, exactly like
+  an anonymous end user would, so no backend is needed. Production-ready, but a guest is only as
+  trusted as any anonymous visitor — never gate anything sensitive behind it. Supports reCAPTCHA
+  (`getCaptchaToken`), resuming a stored token (`initialToken`), and continuation.
 - **`createRestAuthAdapter`** — delegates token minting to your own backend (`tokenEndpoint`,
-  optional `continuationEndpoint`/`revokeEndpoint`). Production-appropriate: no Salesforce
-  credentials ever reach the client.
-- **`createDevAuthAdapter`** — calls Salesforce's unauthenticated access-token endpoint directly
-  from the client, exactly like an anonymous end user would. Dev/prototyping only — never gate
-  anything sensitive behind it.
+  optional `continuationEndpoint`/`revokeEndpoint`), for signed-in users. Production-appropriate:
+  no Salesforce credentials ever reach the client.
 - **`createSessionAuthAdapter`** — calls `{myDomain}/miaw/auth/accesstoken` directly from the
   client, exchanging the signed-in Salesforce session for a messaging access token. This is the
   exchange an embed running in the ESW iframe uses: the iframe is same-origin with `{myDomain}`,
@@ -16,7 +18,7 @@
 
 All three implement the optional `AuthAdapter.getLastEventId()`, which `connect()` uses to seed the first SSE
 connection's `Last-Event-Id` (so events published between token issuance and the stream opening are replayed).
-`createDevAuthAdapter` and `createSessionAuthAdapter` take it from the token response; `createRestAuthAdapter`
+`createGuestAuthAdapter` and `createSessionAuthAdapter` take it from the token response; `createRestAuthAdapter`
 returns the `lastEventId` your backend passes through in its response, if any. A custom adapter can omit the
 method; nothing changes for it.
 
@@ -28,6 +30,20 @@ npm install @salesforce/chat-sdk-adapter-auth @salesforce/chat-sdk-core
 
 ## Usage
 
+Pick the adapter that matches how your users chat. For guests, use `createGuestAuthAdapter`:
+
+```ts
+import { createGuestAuthAdapter } from '@salesforce/chat-sdk-adapter-auth';
+
+const authAdapter = createGuestAuthAdapter({
+  scrtUrl: 'xyz.my.salesforce-scrt.com',
+  orgId: '00D000000000000',
+  esDeveloperName: 'MyDeployment',
+});
+```
+
+For signed-in users, mint the token on your own backend with `createRestAuthAdapter`:
+
 ```ts
 import { createRestAuthAdapter } from '@salesforce/chat-sdk-adapter-auth';
 
@@ -36,6 +52,61 @@ const authAdapter = createRestAuthAdapter({
   continuationEndpoint: '/api/miaw/continuation-token',
 });
 ```
+
+## Guest chats (`createGuestAuthAdapter`)
+
+A guest chat is anonymous and needs no backend. The adapter sends `orgId`, `esDeveloperName`,
+`capabilitiesVersion`, `platform`, and the SDK `context` for you, and refreshes the token with the
+continuation endpoint so a conversation survives a token refresh. Use it instead of pointing
+`createRestAuthAdapter` at Salesforce's unauthenticated endpoint, which cannot send those fields or
+continue a guest token.
+
+### reCAPTCHA
+
+When reCAPTCHA is enabled for the deployment, the service rejects a token request that has no
+CAPTCHA token. Supply one with `getCaptchaToken`. A CAPTCHA token is single-use, so the adapter
+calls it every time it requests a new access token (and not for a cached token or a continuation).
+The token is sent as `captchaToken` only when the function resolves to a non-empty string.
+
+```ts
+const authAdapter = createGuestAuthAdapter({
+  scrtUrl: 'xyz.my.salesforce-scrt.com',
+  orgId: '00D000000000000',
+  esDeveloperName: 'MyDeployment',
+  getCaptchaToken: () => grecaptcha.execute(SITE_KEY, { action: 'chat' }),
+});
+```
+
+If `getCaptchaToken` throws or rejects, no token request is sent and `getAccessToken()` rejects
+with that error.
+
+### Resuming a guest after a reload
+
+Persist the token in `onTokenRefresh`, which fires every time the token changes (including on
+continuation), and pass it back as `initialToken`. The same guest identity and conversation then
+resume instead of a new guest starting. To keep the same `deviceId` as well, read it from
+`onAccessToken(response.context.deviceId)` and pass it as `deviceId`.
+
+```ts
+const authAdapter = createGuestAuthAdapter({
+  scrtUrl: 'xyz.my.salesforce-scrt.com',
+  orgId: '00D000000000000',
+  esDeveloperName: 'MyDeployment',
+  initialToken: localStorage.getItem('chatToken') ?? undefined,
+  onTokenRefresh: (token) => localStorage.setItem('chatToken', token),
+});
+```
+
+`revoke()` is local-only: it clears the cached token without a network call, because the revoke
+endpoint is for authenticated users only. The next `getAccessToken()` then requests a new guest
+token, which starts a new guest.
+
+### Migrating from `createDevAuthAdapter`
+
+`createDevAuthAdapter({ mode: 'unauthenticated', ... })` is deprecated and is removed in the next
+release. It is now a thin wrapper around `createGuestAuthAdapter`: drop `mode`, and the options
+are the same. The one behavior change is that `revoke()` no longer sends a `DELETE` request. The
+`'staticToken'` mode is unchanged.
 
 ## Session exchange (`createSessionAuthAdapter`)
 
@@ -60,7 +131,7 @@ The SDK tells SCRT2 IA-Message which client it is by sending `context.clientName
 not sent, so `1.2.3-voice` goes out as `1.2.3`. If the version has no such prefix, `clientVersion`
 is left out. No extra network call is made.
 
-- `createDevAuthAdapter` sends them. `context` is only the customer's `appName`. The SDK forces
+- `createGuestAuthAdapter` sends them. `context` is only the customer's `appName`. The SDK forces
   `clientName` and `clientVersion`.
 - `createRestAuthAdapter` sends them on the request to `tokenEndpoint`, as the JSON body
   `{ "context": { "clientName": "...", "clientVersion": "...", "appName": "..." } }`. `context` is
@@ -93,6 +164,8 @@ app.post('/api/miaw/token', express.json(), async (req, res) => {
         customerIdentityToken: signJwtForUser(req),
         // Only include fields the client sent; never fail the request over them.
         context: { ...req.body?.context },
+        // Present only when the client was given `getCaptchaToken`; needed when reCAPTCHA is enabled.
+        ...(req.body?.captchaToken ? { captchaToken: req.body.captchaToken } : {}),
       }),
     },
   );
@@ -109,7 +182,21 @@ createRestAuthAdapter({
 });
 ```
 
-## Defaults `createDevAuthAdapter` injects
+When reCAPTCHA is enabled for the deployment, Salesforce also rejects the authenticated token
+request without a CAPTCHA token. Pass `getCaptchaToken` and the adapter sends it in the same JSON
+body, as `{ "context": {...}, "captchaToken": "..." }`, for your backend to forward (see the
+server sample above). It is called for every token request, because a CAPTCHA token is
+single-use, and is not called for the continuation or revoke calls. Like `context`, it is not sent
+with `GET`/`HEAD` requests or when you set your own `fetchOptions.body`.
+
+```ts
+createRestAuthAdapter({
+  tokenEndpoint: '/api/miaw/token',
+  getCaptchaToken: () => grecaptcha.execute(SITE_KEY, { action: 'chat' }),
+});
+```
+
+## Defaults `createGuestAuthAdapter` injects
 
 These differ from the API's own behavior, so they are listed here:
 

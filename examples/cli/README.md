@@ -40,9 +40,10 @@ ES_DEVELOPER_NAME=MyDeployment \
 yarn workspace @salesforce/chat-sdk-example-cli run start
 ```
 
-This uses `createDevAuthAdapter({ mode: 'unauthenticated', ... })`, which calls Salesforce's
-unauthenticated/guest access-token endpoint directly from the client — fine for prototyping
-against a real org, but see that adapter's doc comment: it's dev-only, never production.
+This uses `createGuestAuthAdapter({ ... })`, which calls Salesforce's unauthenticated/guest
+access-token endpoint directly from the client, the way an anonymous end user does. It is a
+supported production path for guest chats; if your deployment has reCAPTCHA enabled, also pass
+`getCaptchaToken` (see the adapter's doc comment).
 
 ## Scripts
 

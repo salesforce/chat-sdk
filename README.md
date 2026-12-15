@@ -13,8 +13,8 @@ The official docs describe the wire protocol but don't ship a client. This SDK p
 - A small, dependency-light **core** client (HTTP + SSE transport, typed request/response
   models, a unified event-subscription API) that works in Node and browsers, with zero required
   adapters.
-- Optional **adapters** for state (Redux Toolkit), auth (REST-backend or dev-only direct
-  token calls), and session continuity (Web Storage persistence/replay, cross-tab sync via
+- Optional **adapters** for state (Redux Toolkit), auth (guest, REST-backend, or
+  Salesforce session token exchange), and session continuity (Web Storage persistence/replay, cross-tab sync via
   `BroadcastChannel`), plus documented interfaces for writing your own.
 - A **React** wrapper (hooks + headless render-prop components) with no bundled styling.
 - A **mock server** for local development against a faithful emulation of the real API, with no
@@ -23,18 +23,18 @@ The official docs describe the wire protocol but don't ship a client. This SDK p
 
 ## Packages
 
-| Package                                                                                | Description                                                                                                                                                                                                                                                        |
-| -------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| [`@salesforce/chat-sdk-types`](packages/types)                                         | Wire-protocol TypeScript types for the API — requests, responses, SSE envelopes, discriminated unions for message/entry types. Zero runtime code.                                                                                                                  |
-| [`@salesforce/chat-sdk-core`](packages/core)                                           | The SDK itself: `ChatClient`, HTTP client, SSE transport (via `eventsource`, with self-owned reconnect/backoff), the `addEventListener` event registry, the domain-event middleware pipeline, and the `AuthAdapter`/`StateAdapter`/`MiddlewareAdapter` interfaces. |
-| [`@salesforce/chat-sdk-adapter-redux`](packages/adapter-redux)                         | A `StateAdapter` backed by a Redux Toolkit slice, plus `configureChatStore()` for the standalone case.                                                                                                                                                             |
-| [`@salesforce/chat-sdk-adapter-auth`](packages/adapter-auth)                           | Two `AuthAdapter` implementations: `createRestAuthAdapter` (delegates token minting to your own backend — production-appropriate) and `createDevAuthAdapter` (calls Salesforce's unauthenticated token endpoint directly from the client — dev/prototyping only).  |
-| [`@salesforce/chat-sdk-adapter-webstorage`](packages/adapter-webstorage)               | A `MiddlewareAdapter` that persists domain events to IndexedDB (or, optionally, `localStorage`/`sessionStorage`) and replays them to rehydrate state after a page reload.                                                                                          |
-| [`@salesforce/chat-sdk-adapter-broadcast-channel`](packages/adapter-broadcast-channel) | A `MiddlewareAdapter` that syncs domain events across same-origin tabs via `BroadcastChannel`, deduping events already applied by another tab.                                                                                                                     |
-| [`@salesforce/chat-sdk-adapter-primary-link`](packages/adapter-primary-link)           | `MessagePort` transport for core's primary/secondary mode: a secondary in another frame attaches to the primary client (origin-checked) and never receives the token.                                                                                              |
-| [`@salesforce/chat-sdk-react`](packages/react)                                         | Hooks (`useConnectionState`, `useMessages`, `useSendMessage`, `useTypingIndicator`, `useParticipants`, ...) and headless components (`MessageList`, `Composer`, `TypingIndicator`, `ConnectionStatus`) on top of `core`. Unstyled by design.                       |
-| [`@salesforce/chat-sdk-logging-events`](packages/logging-events)                       | Opt-in listener that maps domain events to log records and hands them to a `Logger` (console or your own provider).                                                                                                                                                |
-| [`@salesforce/chat-sdk-mock-server`](packages/mock-server)                             | An in-memory Express server emulating the REST + SSE API, for local dev and testing without a real Salesforce org.                                                                                                                                                 |
+| Package                                                                                | Description                                                                                                                                                                                                                                                                                                                                                            |
+| -------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [`@salesforce/chat-sdk-types`](packages/types)                                         | Wire-protocol TypeScript types for the API — requests, responses, SSE envelopes, discriminated unions for message/entry types. Zero runtime code.                                                                                                                                                                                                                      |
+| [`@salesforce/chat-sdk-core`](packages/core)                                           | The SDK itself: `ChatClient`, HTTP client, SSE transport (via `eventsource`, with self-owned reconnect/backoff), the `addEventListener` event registry, the domain-event middleware pipeline, and the `AuthAdapter`/`StateAdapter`/`MiddlewareAdapter` interfaces.                                                                                                     |
+| [`@salesforce/chat-sdk-adapter-redux`](packages/adapter-redux)                         | A `StateAdapter` backed by a Redux Toolkit slice, plus `configureChatStore()` for the standalone case.                                                                                                                                                                                                                                                                 |
+| [`@salesforce/chat-sdk-adapter-auth`](packages/adapter-auth)                           | `AuthAdapter` implementations: `createGuestAuthAdapter` (guest chats — calls Salesforce's unauthenticated token endpoint directly from the client), `createRestAuthAdapter` (delegates token minting to your own backend for signed-in users), `createSessionAuthAdapter` (exchanges a Salesforce session), and `createDevAuthAdapter` (static tokens for local work). |
+| [`@salesforce/chat-sdk-adapter-webstorage`](packages/adapter-webstorage)               | A `MiddlewareAdapter` that persists domain events to IndexedDB (or, optionally, `localStorage`/`sessionStorage`) and replays them to rehydrate state after a page reload.                                                                                                                                                                                              |
+| [`@salesforce/chat-sdk-adapter-broadcast-channel`](packages/adapter-broadcast-channel) | A `MiddlewareAdapter` that syncs domain events across same-origin tabs via `BroadcastChannel`, deduping events already applied by another tab.                                                                                                                                                                                                                         |
+| [`@salesforce/chat-sdk-adapter-primary-link`](packages/adapter-primary-link)           | `MessagePort` transport for core's primary/secondary mode: a secondary in another frame attaches to the primary client (origin-checked) and never receives the token.                                                                                                                                                                                                  |
+| [`@salesforce/chat-sdk-react`](packages/react)                                         | Hooks (`useConnectionState`, `useMessages`, `useSendMessage`, `useTypingIndicator`, `useParticipants`, ...) and headless components (`MessageList`, `Composer`, `TypingIndicator`, `ConnectionStatus`) on top of `core`. Unstyled by design.                                                                                                                           |
+| [`@salesforce/chat-sdk-logging-events`](packages/logging-events)                       | Opt-in listener that maps domain events to log records and hands them to a `Logger` (console or your own provider).                                                                                                                                                                                                                                                    |
+| [`@salesforce/chat-sdk-mock-server`](packages/mock-server)                             | An in-memory Express server emulating the REST + SSE API, for local dev and testing without a real Salesforce org.                                                                                                                                                                                                                                                     |
 
 Dependency direction: `types` → `core` → {`adapter-redux`, `adapter-auth`, `adapter-webstorage`,
 `adapter-broadcast-channel`, `adapter-primary-link`, `react`} → `examples/*`. `mock-server` depends only on `types`. No
@@ -78,7 +78,7 @@ yarn workspace @salesforce/chat-sdk-example-react-client run dev
 
 ```ts
 import { ChatClient } from '@salesforce/chat-sdk-core';
-import { createDevAuthAdapter } from '@salesforce/chat-sdk-adapter-auth';
+import { createGuestAuthAdapter } from '@salesforce/chat-sdk-adapter-auth';
 
 const scrtUrl = 'https://<org>.my.salesforce-scrt.com';
 const orgId = '00Dxxxxxxxxxxxxxxx';
@@ -88,9 +88,9 @@ const client = new ChatClient({
   scrtUrl,
   orgId,
   esDeveloperName,
-  // dev-only — calls Salesforce's unauthenticated token endpoint directly from the client.
-  // See adapter-auth's README for the production-appropriate createRestAuthAdapter instead.
-  authAdapter: createDevAuthAdapter({ mode: 'unauthenticated', scrtUrl, orgId, esDeveloperName }),
+  // Guest chat — calls Salesforce's unauthenticated token endpoint directly from the client.
+  // See adapter-auth's README for createRestAuthAdapter to sign users in through your backend.
+  authAdapter: createGuestAuthAdapter({ scrtUrl, orgId, esDeveloperName }),
 });
 
 client.addEventListener('message', (event) => {
@@ -195,7 +195,7 @@ it) is the reference implementation, structurally identical for `conversation:cl
 
 For your own `AuthAdapter`, this means `revoke()` must actually make the _next_ `getAccessToken()`
 fetch a fresh token rather than replay the same (expired) cached one — see
-`@salesforce/chat-sdk-adapter-auth`'s `createRestAuthAdapter`/`createDevAuthAdapter` for that
+`@salesforce/chat-sdk-adapter-auth`'s `createRestAuthAdapter`/`createGuestAuthAdapter` for that
 pattern; a `staticToken`-mode dev adapter has no such story and will 401 forever once its one
 token expires.
 

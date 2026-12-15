@@ -19,7 +19,7 @@ npm install @salesforce/chat-sdk-core
 
 ```ts
 import { ChatClient } from '@salesforce/chat-sdk-core';
-import { createDevAuthAdapter } from '@salesforce/chat-sdk-adapter-auth';
+import { createGuestAuthAdapter } from '@salesforce/chat-sdk-adapter-auth';
 
 const scrtUrl = 'https://<org>.my.salesforce-scrt.com';
 const orgId = '00Dxxxxxxxxxxxxxxx';
@@ -29,7 +29,7 @@ const client = new ChatClient({
   scrtUrl,
   orgId,
   esDeveloperName,
-  authAdapter: createDevAuthAdapter({ mode: 'unauthenticated', scrtUrl, orgId, esDeveloperName }),
+  authAdapter: createGuestAuthAdapter({ scrtUrl, orgId, esDeveloperName }),
 });
 
 client.addEventListener('message', (event) => {

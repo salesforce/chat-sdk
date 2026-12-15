@@ -31,7 +31,8 @@ export interface ConversationLifecycle extends ConversationLifecycleSnapshot {
  *
  * `continuity`, `stateAdapter`, `storage`, `resume`, `createParams`, `conversationId` and
  * `deferCreate` are read once, when the controller is created, so pass stable instances
- * (module-level or memoized). `requestOpen` alone may change between renders: the latest one is always used.
+ * (module-level or memoized). `requestOpen` alone may change between renders: the latest one is
+ * always used.
  */
 export function useConversationLifecycle(
   options: UseConversationLifecycleOptions,

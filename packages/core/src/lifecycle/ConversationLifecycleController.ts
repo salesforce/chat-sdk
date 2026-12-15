@@ -80,9 +80,10 @@ export interface ConversationLifecycleControllerOptions {
    * claimed > supplied > generated (`crypto.randomUUID()`). If a sibling claims an id while this
    * runs, the sibling's wins and a warning is logged. Ids are expected to be UUIDs (the SDK's own
    * are); only a non-empty string is required, and a warning is logged when the value is not
-   * UUID-shaped. Return a fresh id every time: when a conversation closes its stored id is cleared, so returning the closed id
-   * again would try to create it again. A rejection or an empty string fails the bootstrap
-   * (status `error`) like a rejecting `createParams` does. Omitted = a generated id. */
+   * UUID-shaped. Return a fresh id every time: when a conversation closes its stored id is
+   * cleared, so returning the closed id again would try to create it again. A rejection or an
+   * empty string fails the bootstrap (status `error`) like a rejecting `createParams` does.
+   * Omitted = a generated id. */
   conversationId?: () => string | Promise<string>;
   /** Holds each new (non-resumed) conversation's create until {@link releaseCreate} is called,
    * e.g. after the prechat form is submitted. The bootstrap stays `connecting` meanwhile. A

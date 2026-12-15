@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { ApiError, SDK_CLIENT_NAME, getClientContext } from '@salesforce/chat-sdk-core';
+import type { LogRecord, Logger } from '@salesforce/chat-sdk-core';
 import type { UnauthenticatedAccessTokenRequest } from '@salesforce/chat-sdk-types';
 import { createGuestAuthAdapter, DEFAULT_CAPABILITIES_VERSION } from './createGuestAuthAdapter';
 
@@ -263,10 +264,23 @@ describe('createGuestAuthAdapter', () => {
           throw failure;
         })
         .mockReturnValue('captcha-2');
-      const adapter = createGuestAuthAdapter({ ...BASE, getCaptchaToken, fetchImpl });
+      const log = vi.fn();
+      const adapter = createGuestAuthAdapter({
+        ...BASE,
+        getCaptchaToken,
+        logger: { log },
+        fetchImpl,
+      });
 
       await expect(adapter.getAccessToken()).rejects.toBe(failure);
       expect(fetchImpl).not.toHaveBeenCalled();
+      expect(log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          level: 'error',
+          area: 'adapterAuth.guestAdapter.captcha',
+          error: failure,
+        }),
+      );
 
       await expect(adapter.getAccessToken()).resolves.toBe('tok-1');
       expect(requestBody().captchaToken).toBe('captcha-2');
@@ -481,25 +495,88 @@ describe('createGuestAuthAdapter', () => {
   });
 
   describe('throwing callbacks', () => {
-    it('keeps the token and lastEventId consistent when onAccessToken throws', async () => {
+    function recordingLogger(): { logger: Logger; records: LogRecord[] } {
+      const records: LogRecord[] = [];
+      return { logger: { log: (record) => records.push(record) }, records };
+    }
+
+    it('logs and ignores an onAccessToken error, still calling onTokenRefresh', async () => {
       fetchImpl.mockResolvedValue(jsonResponse(TOKEN_RESPONSE));
+      const failure = new Error('boom');
+      const onTokenRefresh = vi.fn();
+      const { logger, records } = recordingLogger();
       const adapter = createGuestAuthAdapter({
         ...BASE,
+        logger,
         onAccessToken: () => {
+          throw failure;
+        },
+        onTokenRefresh,
+        fetchImpl,
+      });
+
+      await expect(adapter.getAccessToken()).resolves.toBe('tok-1');
+
+      expect(onTokenRefresh).toHaveBeenCalledWith('tok-1');
+      expect(adapter.getLastEventId?.()).toBe('evt-1');
+      expect(records).toEqual([
+        expect.objectContaining({
+          level: 'warn',
+          area: 'adapterAuth.guestAdapter.callback',
+          error: failure,
+        }),
+      ]);
+      expect(records[0]?.message).toContain('onAccessToken');
+    });
+
+    it('logs and ignores an onTokenRefresh error from a fetch and from continuation()', async () => {
+      fetchImpl
+        .mockResolvedValueOnce(jsonResponse(TOKEN_RESPONSE))
+        .mockResolvedValueOnce(jsonResponse({ accessToken: 'tok-2', lastEventId: 'evt-2' }));
+      const { logger, records } = recordingLogger();
+      const adapter = createGuestAuthAdapter({
+        ...BASE,
+        logger,
+        onTokenRefresh: () => {
           throw new Error('boom');
         },
         fetchImpl,
       });
 
-      await expect(adapter.getAccessToken()).rejects.toThrow('boom');
-
-      expect(adapter.getLastEventId?.()).toBe('evt-1');
       await expect(adapter.getAccessToken()).resolves.toBe('tok-1');
-      expect(fetchImpl).toHaveBeenCalledTimes(1);
+      await expect(adapter.continuation?.()).resolves.toBe('tok-2');
+
+      await expect(adapter.getAccessToken()).resolves.toBe('tok-2');
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+      expect(records.map((record) => record.area)).toEqual([
+        'adapterAuth.guestAdapter.callback',
+        'adapterAuth.guestAdapter.callback',
+      ]);
     });
 
-    it('keeps the token cached when onTokenRefresh throws', async () => {
+    it('does not let a throwing logger break the token call', async () => {
       fetchImpl.mockResolvedValue(jsonResponse(TOKEN_RESPONSE));
+      const adapter = createGuestAuthAdapter({
+        ...BASE,
+        logger: {
+          log: () => {
+            throw new Error('logger down');
+          },
+        },
+        onTokenRefresh: () => {
+          throw new Error('boom');
+        },
+        fetchImpl,
+      });
+
+      await expect(adapter.getAccessToken()).resolves.toBe('tok-1');
+    });
+  });
+
+  describe('setLogger', () => {
+    it('reports to the logger it is given when none was configured', async () => {
+      fetchImpl.mockResolvedValue(jsonResponse(TOKEN_RESPONSE));
+      const log = vi.fn();
       const adapter = createGuestAuthAdapter({
         ...BASE,
         onTokenRefresh: () => {
@@ -507,11 +584,33 @@ describe('createGuestAuthAdapter', () => {
         },
         fetchImpl,
       });
+      adapter.setLogger?.({ log });
 
-      await expect(adapter.getAccessToken()).rejects.toThrow('boom');
+      await adapter.getAccessToken();
 
-      await expect(adapter.getAccessToken()).resolves.toBe('tok-1');
-      expect(fetchImpl).toHaveBeenCalledTimes(1);
+      expect(log).toHaveBeenCalledWith(
+        expect.objectContaining({ area: 'adapterAuth.guestAdapter.callback' }),
+      );
+    });
+
+    it('keeps an explicitly configured logger', async () => {
+      fetchImpl.mockResolvedValue(jsonResponse(TOKEN_RESPONSE));
+      const own = vi.fn();
+      const adopted = vi.fn();
+      const adapter = createGuestAuthAdapter({
+        ...BASE,
+        logger: { log: own },
+        onTokenRefresh: () => {
+          throw new Error('boom');
+        },
+        fetchImpl,
+      });
+      adapter.setLogger?.({ log: adopted });
+
+      await adapter.getAccessToken();
+
+      expect(own).toHaveBeenCalledTimes(1);
+      expect(adopted).not.toHaveBeenCalled();
     });
   });
 

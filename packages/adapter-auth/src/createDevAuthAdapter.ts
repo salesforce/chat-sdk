@@ -30,8 +30,9 @@ export interface StaticDevAuthAdapterOptions {
 
 /** Options shared by both modes. */
 export interface DevAuthAdapterCommonOptions {
-  /** Receives the dev-only warning logged on construction. Defaults to `createConsoleLogger()` so
-   * the warning is visible without setup; pass your client's logger to route it elsewhere. */
+  /** Receives the dev-only warning logged on construction, which defaults to
+   * `createConsoleLogger()` so the warning is visible without setup. In `'unauthenticated'` mode it
+   * also receives what {@link GuestAuthAdapterOptions.logger} would. */
   logger?: Logger;
 }
 
@@ -91,6 +92,6 @@ export function createDevAuthAdapter(options: DevAuthAdapterOptions): AuthAdapte
     };
   }
 
-  const { mode: _mode, logger: _logger, ...guestOptions } = options;
+  const { mode: _mode, ...guestOptions } = options;
   return createGuestAuthAdapter(guestOptions);
 }

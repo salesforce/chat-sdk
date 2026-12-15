@@ -217,6 +217,21 @@ describe('ChatClient', () => {
     await expect(client.connect()).rejects.toThrow(/AuthAdapter/);
   });
 
+  it("hands the client's logger to an AuthAdapter that implements setLogger", () => {
+    const setLogger = vi.fn();
+    const logger = { log: vi.fn() };
+    const client = new ChatClient({
+      scrtUrl: 'org.my.salesforce-scrt.com',
+      orgId: 'org-1',
+      esDeveloperName: 'MyDeployment',
+      authAdapter: { ...fakeAuthAdapter(), setLogger },
+      logger,
+    });
+
+    expect(setLogger).toHaveBeenCalledTimes(1);
+    expect(setLogger).toHaveBeenCalledWith(client.logger);
+  });
+
   it('does not require an AuthAdapter just to construct the client', () => {
     expect(
       () =>

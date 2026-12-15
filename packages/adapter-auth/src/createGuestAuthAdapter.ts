@@ -1,4 +1,4 @@
-import type { AuthAdapter } from '@salesforce/chat-sdk-core';
+import type { AuthAdapter, Logger } from '@salesforce/chat-sdk-core';
 import { ApiError } from '@salesforce/chat-sdk-core';
 import type {
   AccessTokenRequestContext,
@@ -7,6 +7,7 @@ import type {
   Platform,
   UnauthenticatedAccessTokenRequest,
 } from '@salesforce/chat-sdk-types';
+import { createAdapterLogging } from './adapterLogging';
 import { clientContextForRequest } from './clientContextForRequest';
 
 /** Subset of `fetch` used internally; mirrors `core`'s `HttpClient`/`SseClient` seam so tests can
@@ -55,11 +56,18 @@ export interface GuestAuthAdapterOptions {
    * token is single-use, and is not called for a cached or `initialToken` token or for
    * `continuation()`. The token is sent as `captchaToken` only when this resolves to a non-empty
    * string; resolve to `undefined` to send none. When it throws or rejects, the token request is
-   * not sent and the error reaches the caller of `getAccessToken()`.
+   * not sent, the error is logged at `error`, and it reaches the caller of `getAccessToken()`.
    */
   getCaptchaToken?: () => Promise<string | undefined> | string | undefined;
   /** Override for `fetch`, e.g. for tests. Defaults to `globalThis.fetch`. */
   fetchImpl?: FetchLike;
+  /**
+   * Where the adapter reports a failing `getCaptchaToken` or a throwing callback. When omitted,
+   * the adapter uses the logger of the `ChatClient` it is given to (through
+   * `AuthAdapter.setLogger`), or a no-op logger when used on its own. A logger given here wins over
+   * the client's.
+   */
+  logger?: Logger;
   /**
    * Seeds `getAccessToken()`'s cache with a previously-fetched guest token (e.g. one persisted to
    * `localStorage` through {@link GuestAuthAdapterOptions.onTokenRefresh}) instead of fetching a
@@ -71,16 +79,19 @@ export interface GuestAuthAdapterOptions {
   /**
    * Invoked with the new token every time the cached token changes: after a fetch and after
    * `continuation()`. It is not invoked for `initialToken`. Persist the token here to seed
-   * `initialToken` on the next page load, so a stored token never goes stale.
+   * `initialToken` on the next page load, so a stored token never goes stale. An error it throws
+   * is logged at `warn` and otherwise ignored, so it cannot fail the token call.
    */
   onTokenRefresh?: (token: string) => void;
   /** Invoked with the full access-token response every time one is fetched. Unlike
    * {@link GuestAuthAdapterOptions.onTokenRefresh}, it is not invoked for `continuation()`, whose
    * response carries no `context`. Use it to read the `context`, such as the service-generated
    * `deviceId` or the deployment configuration (the adapter itself only exposes the token and
-   * `lastEventId`). */
+   * `lastEventId`). An error it throws is logged at `warn` and otherwise ignored. */
   onAccessToken?: (response: AccessTokenResponse) => void;
 }
+
+const CALLBACK_AREA = 'adapterAuth.guestAdapter.callback';
 
 /**
  * Normalizes `scrtUrl` to a base URL, preserving an explicit `http://` scheme (needed to talk to
@@ -139,11 +150,13 @@ async function requestJson<T>(
  * - `getAccessToken()` returns the cached token (seeded by `initialToken`), or requests one from
  *   the unauthenticated endpoint. Concurrent calls share one request. It rejects with an
  *   {@link @salesforce/chat-sdk-core!ApiError} when the service answers with a non-2xx status,
- *   and with the original error when `getCaptchaToken` throws.
+ *   and with the original error when `getCaptchaToken` throws. An error thrown by `onAccessToken`
+ *   or `onTokenRefresh` is logged and ignored.
  * - `getLastEventId()` returns the `lastEventId` of the latest token response, or `undefined`.
  * - `continuation()` gets a token if there is none, then calls the continuation endpoint with it
  *   as the bearer token, and replaces the cache with the new token. It rejects with an
  *   {@link @salesforce/chat-sdk-core!ApiError} on a non-2xx status.
+ * - `setLogger()` adopts the client's logger, unless `logger` was given.
  * - `revoke()` clears the cached token and `lastEventId` locally and makes no network call: the
  *   revoke endpoint is for authenticated users only, and a guest token is never revoked on the
  *   service. The next `getAccessToken()` requests a new guest token, which starts a new guest. A
@@ -172,9 +185,21 @@ export function createGuestAuthAdapter(options: GuestAuthAdapterOptions): AuthAd
   let lastEventId: string | undefined;
   // Bumped by `revoke()` so a request that was already in flight can tell it is now stale.
   let generation = 0;
+  const logging = createAdapterLogging(options.logger);
 
   async function buildRequestBody(): Promise<UnauthenticatedAccessTokenRequest> {
-    const captchaToken = await options.getCaptchaToken?.();
+    let captchaToken: string | undefined;
+    try {
+      captchaToken = await options.getCaptchaToken?.();
+    } catch (error) {
+      logging.log({
+        level: 'error',
+        area: 'adapterAuth.guestAdapter.captcha',
+        message: 'Could not get the CAPTCHA token',
+        error,
+      });
+      throw error;
+    }
     return {
       orgId: options.orgId,
       esDeveloperName: options.esDeveloperName,
@@ -206,11 +231,15 @@ export function createGuestAuthAdapter(options: GuestAuthAdapterOptions): AuthAd
           // A `revoke()` since the request started discards this token: it belongs to a guest the
           // caller already walked away from, so it must not be cached or reported.
           if (startedAt === generation) {
-            // State is updated before the callbacks so one that throws cannot leave it stale.
             cachedToken = response.accessToken;
             lastEventId = response.lastEventId;
-            options.onAccessToken?.(response);
-            options.onTokenRefresh?.(response.accessToken);
+            logging.notify(CALLBACK_AREA, 'onAccessToken', options.onAccessToken, response);
+            logging.notify(
+              CALLBACK_AREA,
+              'onTokenRefresh',
+              options.onTokenRefresh,
+              response.accessToken,
+            );
           }
           return response.accessToken;
         })
@@ -238,7 +267,7 @@ export function createGuestAuthAdapter(options: GuestAuthAdapterOptions): AuthAd
     if (startedAt === generation) {
       cachedToken = response.accessToken;
       lastEventId = response.lastEventId;
-      options.onTokenRefresh?.(response.accessToken);
+      logging.notify(CALLBACK_AREA, 'onTokenRefresh', options.onTokenRefresh, response.accessToken);
     }
     return response.accessToken;
   }
@@ -251,5 +280,11 @@ export function createGuestAuthAdapter(options: GuestAuthAdapterOptions): AuthAd
     return Promise.resolve();
   }
 
-  return { getAccessToken, getLastEventId: () => lastEventId, continuation, revoke };
+  return {
+    getAccessToken,
+    getLastEventId: () => lastEventId,
+    continuation,
+    revoke,
+    setLogger: logging.adopt,
+  };
 }

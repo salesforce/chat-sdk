@@ -1,6 +1,8 @@
 import type { AuthAdapter, Logger } from '@salesforce/chat-sdk-core';
-import { ApiError, NOOP_LOGGER } from '@salesforce/chat-sdk-core';
+import { ApiError } from '@salesforce/chat-sdk-core';
 import type { AccessTokenRequestContext } from '@salesforce/chat-sdk-types';
+import type { AdapterLogging } from './adapterLogging';
+import { createAdapterLogging } from './adapterLogging';
 import { clientContextForRequest } from './clientContextForRequest';
 
 /** Subset of `fetch` used internally; mirrors `core`'s `HttpClient`/`SseClient` seam so tests can
@@ -72,12 +74,20 @@ export interface RestAuthAdapterOptions {
    * request is not sent and the error reaches the caller of `getAccessToken()`.
    */
   getCaptchaToken?: () => Promise<string | undefined> | string | undefined;
-  /** Where a failure to build the `context` body is reported before that error is rethrown.
-   * Defaults to a no-op logger. */
+  /**
+   * Where the adapter reports a failure to build the request body (including a failing
+   * `getCaptchaToken`, before that error is rethrown) or a throwing `onTokenRefresh`. When omitted,
+   * the adapter uses the logger of the `ChatClient` it is given to (through
+   * `AuthAdapter.setLogger`), or a no-op logger when used on its own. A logger given here wins over
+   * the client's.
+   */
   logger?: Logger;
-  /** Invoked with the new token every time one is fetched (initial fetch or continuation). */
+  /** Invoked with the new token every time one is fetched (initial fetch or continuation). An
+   * error it throws is logged at `warn` and otherwise ignored, so it cannot fail the token call. */
   onTokenRefresh?: (token: string) => void;
 }
+
+const CALLBACK_AREA = 'adapterAuth.restAdapter.callback';
 
 async function postToBackend(
   endpoint: string,
@@ -99,7 +109,7 @@ async function withClientContext(
   fetchOptions: RequestInit | undefined,
   context: AccessTokenRequestContext | undefined,
   getCaptchaToken: RestAuthAdapterOptions['getCaptchaToken'],
-  logger: Logger,
+  logging: AdapterLogging,
 ): Promise<RequestInit | undefined> {
   const method = (fetchOptions?.method ?? 'POST').toUpperCase();
   if (method === 'GET' || method === 'HEAD') {
@@ -113,7 +123,7 @@ async function withClientContext(
   try {
     captchaToken = await getCaptchaToken?.();
   } catch (error) {
-    logger.log({
+    logging.log({
       level: 'error',
       area: 'adapterAuth.restAdapter.captcha',
       message: 'Could not get the CAPTCHA token',
@@ -132,7 +142,7 @@ async function withClientContext(
     }
     return { ...fetchOptions, headers, body };
   } catch (error) {
-    logger.log({
+    logging.log({
       level: 'error',
       area: 'adapterAuth.restAdapter.clientContext',
       message: 'Could not build the client context body',
@@ -197,7 +207,9 @@ async function fetchAccessToken(
  *   calls share one request. It rejects with an `ApiError` when the backend answers with a non-2xx
  *   status, and it rejects with the original error when the `context` body cannot be built (which
  *   includes a failing `getCaptchaToken`).
+ *   An error thrown by `onTokenRefresh` is logged and ignored.
  * - `getLastEventId()` returns the `lastEventId` of the latest response, or `undefined`.
+ * - `setLogger()` adopts the client's logger, unless `logger` was given.
  * - `revoke()` clears the cached token and `lastEventId`. When `revokeEndpoint` is set, it then
  *   sends a request there and rejects with an `ApiError` on a non-2xx status. The cache is
  *   already cleared by then.
@@ -215,7 +227,7 @@ async function fetchAccessToken(
  */
 export function createRestAuthAdapter(options: RestAuthAdapterOptions): AuthAdapter {
   const fetchImpl = options.fetchImpl ?? ((url, init) => fetch(url, init));
-  const logger = options.logger ?? NOOP_LOGGER;
+  const logging = createAdapterLogging(options.logger);
   let cachedToken: string | undefined;
   let pendingFetch: Promise<string> | undefined;
   let lastEventId: string | undefined;
@@ -229,7 +241,7 @@ export function createRestAuthAdapter(options: RestAuthAdapterOptions): AuthAdap
         options.fetchOptions,
         options.context,
         options.getCaptchaToken,
-        logger,
+        logging,
       )
         .then((tokenFetchOptions) =>
           fetchAccessToken(options.tokenEndpoint, tokenFetchOptions, fetchImpl),
@@ -237,7 +249,7 @@ export function createRestAuthAdapter(options: RestAuthAdapterOptions): AuthAdap
         .then(({ accessToken, lastEventId: seed }) => {
           cachedToken = accessToken;
           lastEventId = seed;
-          options.onTokenRefresh?.(accessToken);
+          logging.notify(CALLBACK_AREA, 'onTokenRefresh', options.onTokenRefresh, accessToken);
           return accessToken;
         })
         .finally(() => {
@@ -265,7 +277,12 @@ export function createRestAuthAdapter(options: RestAuthAdapterOptions): AuthAdap
     }
   }
 
-  const adapter: AuthAdapter = { getAccessToken, getLastEventId: () => lastEventId, revoke };
+  const adapter: AuthAdapter = {
+    getAccessToken,
+    getLastEventId: () => lastEventId,
+    revoke,
+    setLogger: logging.adopt,
+  };
 
   if (options.continuationEndpoint) {
     const continuationEndpoint = options.continuationEndpoint;
@@ -277,7 +294,7 @@ export function createRestAuthAdapter(options: RestAuthAdapterOptions): AuthAdap
       );
       cachedToken = accessToken;
       lastEventId = seed;
-      options.onTokenRefresh?.(accessToken);
+      logging.notify(CALLBACK_AREA, 'onTokenRefresh', options.onTokenRefresh, accessToken);
       return accessToken;
     };
   }

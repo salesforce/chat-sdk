@@ -47,6 +47,26 @@ describe('createDevAuthAdapter', () => {
       expect(warnSpy).not.toHaveBeenCalled();
     });
 
+    it('also sends the guest adapter its logger and accepts setLogger', async () => {
+      fetchImpl.mockResolvedValue(jsonResponse({ accessToken: 'tok-1' }));
+      const log = vi.fn();
+      const adapter = createDevAuthAdapter({
+        ...base,
+        logger: { log },
+        onTokenRefresh: () => {
+          throw new Error('boom');
+        },
+        fetchImpl,
+      });
+      expect(adapter.setLogger).toBeTypeOf('function');
+
+      await adapter.getAccessToken();
+
+      expect(log).toHaveBeenCalledWith(
+        expect.objectContaining({ area: 'adapterAuth.guestAdapter.callback' }),
+      );
+    });
+
     it('fetches a guest token, including a CAPTCHA token, like createGuestAuthAdapter', async () => {
       fetchImpl.mockResolvedValue(
         jsonResponse({ accessToken: 'tok-1', lastEventId: 'evt-1', context: { deviceId: 'd' } }),

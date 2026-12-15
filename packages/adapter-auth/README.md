@@ -22,6 +22,20 @@ connection's `Last-Event-Id` (so events published between token issuance and the
 returns the `lastEventId` your backend passes through in its response, if any. A custom adapter can omit the
 method; nothing changes for it.
 
+## Logging and callback errors
+
+Each adapter accepts an optional `logger` (the core `Logger`). When you omit it, the adapter uses the
+logger of the `ChatClient` it is given to: the client passes its own through the optional
+`AuthAdapter.setLogger()`, so no extra wiring is needed. Used on its own, an adapter without a
+`logger` is silent. A `logger` you pass always wins over the client's.
+
+The callbacks (`onTokenRefresh`, and `onAccessToken` on the guest adapter) only observe a token
+change. If one throws, for example because `localStorage.setItem` fails in private mode, the error
+is logged at `warn` (areas `adapterAuth.guestAdapter.callback`, `adapterAuth.restAdapter.callback`,
+and `adapterAuth.sessionAdapter.callback`) and then ignored. The token is still cached and returned,
+so the failure cannot break a chat or be mistaken for a failed token refresh. A failing
+`getCaptchaToken` is different: it is logged at `error` and still rejects `getAccessToken()`.
+
 ## Install
 
 ```sh
@@ -77,8 +91,8 @@ const authAdapter = createGuestAuthAdapter({
 });
 ```
 
-If `getCaptchaToken` throws or rejects, no token request is sent and `getAccessToken()` rejects
-with that error.
+If `getCaptchaToken` throws or rejects, no token request is sent, the error is logged at `error`, and
+`getAccessToken()` rejects with that error.
 
 ### Resuming a guest after a reload
 
@@ -138,8 +152,8 @@ is left out. No extra network call is made.
   only the customer's `appName`. The SDK forces `clientName` and `clientVersion`. The request is a
   `POST` unless you set `fetchOptions.method`. `context` is not sent with `GET`/`HEAD` requests, and not when you set your own `fetchOptions.body` (your body
   wins). It is not applied to the continuation or revoke calls. If building the body throws, the
-  error is logged at `error` (a no-op logger unless you pass `logger`) and then rethrown, so the
-  token request does not go out.
+  error is logged at `error` (see [Logging and callback errors](#logging-and-callback-errors)) and
+  then rethrown, so the token request does not go out.
 
 The body has `Content-Type: application/json`. Your endpoint must accept that body, or ignore it.
 When `tokenEndpoint` is cross-origin, that `Content-Type` triggers a CORS preflight, so the

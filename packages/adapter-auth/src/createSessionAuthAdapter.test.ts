@@ -157,6 +157,50 @@ describe('createSessionAuthAdapter', () => {
     expect(onTokenRefresh).toHaveBeenCalledWith('tok-1');
   });
 
+  it('logs and ignores a throwing onTokenRefresh', async () => {
+    fetchImpl.mockResolvedValue(envelope('tok-1'));
+    const failure = new Error('boom');
+    const log = vi.fn();
+    const adapter = createSessionAuthAdapter({
+      developerName: 'MIAW_Deployment',
+      fetchImpl,
+      onTokenRefresh: () => {
+        throw failure;
+      },
+    });
+    adapter.setLogger?.({ log });
+
+    await expect(adapter.getAccessToken()).resolves.toBe('tok-1');
+
+    expect(log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        level: 'warn',
+        area: 'adapterAuth.sessionAdapter.callback',
+        error: failure,
+      }),
+    );
+  });
+
+  it('keeps an explicitly configured logger over the one from setLogger', async () => {
+    fetchImpl.mockResolvedValue(envelope('tok-1'));
+    const own = vi.fn();
+    const adopted = vi.fn();
+    const adapter = createSessionAuthAdapter({
+      developerName: 'MIAW_Deployment',
+      fetchImpl,
+      logger: { log: own },
+      onTokenRefresh: () => {
+        throw new Error('boom');
+      },
+    });
+    adapter.setLogger?.({ log: adopted });
+
+    await adapter.getAccessToken();
+
+    expect(own).toHaveBeenCalledTimes(1);
+    expect(adopted).not.toHaveBeenCalled();
+  });
+
   it('throws ApiError carrying the status and body for a non-2xx response', async () => {
     fetchImpl.mockResolvedValue(new Response('forbidden', { status: 403 }));
     const adapter = createSessionAuthAdapter({ developerName: 'MIAW_Deployment', fetchImpl });

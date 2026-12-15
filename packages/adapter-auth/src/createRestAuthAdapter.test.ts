@@ -403,6 +403,63 @@ describe('createRestAuthAdapter', () => {
     expect(onTokenRefresh).toHaveBeenCalledWith('tok-1');
   });
 
+  it('logs and ignores a throwing onTokenRefresh, for a fetch and for continuation()', async () => {
+    fetchImpl
+      .mockResolvedValueOnce(jsonResponse({ accessToken: 'tok-1' }))
+      .mockResolvedValueOnce(jsonResponse({ accessToken: 'tok-2' }));
+    const failure = new Error('boom');
+    const log = vi.fn();
+    const adapter = createRestAuthAdapter({
+      tokenEndpoint: 'https://backend.example.com/token',
+      continuationEndpoint: 'https://backend.example.com/continuation',
+      onTokenRefresh: () => {
+        throw failure;
+      },
+      logger: { log },
+      fetchImpl,
+    });
+
+    await expect(adapter.getAccessToken()).resolves.toBe('tok-1');
+    await expect(adapter.continuation?.()).resolves.toBe('tok-2');
+
+    expect(log).toHaveBeenCalledTimes(2);
+    expect(log).toHaveBeenCalledWith(
+      expect.objectContaining({
+        level: 'warn',
+        area: 'adapterAuth.restAdapter.callback',
+        error: failure,
+      }),
+    );
+  });
+
+  it('reports to the logger from setLogger unless a logger option was given', async () => {
+    fetchImpl.mockImplementation(() => Promise.resolve(jsonResponse({ accessToken: 'tok-1' })));
+    const throwing = (): void => {
+      throw new Error('boom');
+    };
+    const adopted = vi.fn();
+    const own = vi.fn();
+    const withoutOption = createRestAuthAdapter({
+      tokenEndpoint: 'https://backend.example.com/token',
+      onTokenRefresh: throwing,
+      fetchImpl,
+    });
+    const withOption = createRestAuthAdapter({
+      tokenEndpoint: 'https://backend.example.com/token',
+      onTokenRefresh: throwing,
+      logger: { log: own },
+      fetchImpl,
+    });
+    withoutOption.setLogger?.({ log: adopted });
+    withOption.setLogger?.({ log: adopted });
+
+    await withoutOption.getAccessToken();
+    await withOption.getAccessToken();
+
+    expect(adopted).toHaveBeenCalledTimes(1);
+    expect(own).toHaveBeenCalledTimes(1);
+  });
+
   it('maps a non-2xx tokenEndpoint response to a thrown ApiError, not a raw string', async () => {
     fetchImpl.mockResolvedValue(new Response('{"message":"nope"}', { status: 401 }));
     const adapter = createRestAuthAdapter({

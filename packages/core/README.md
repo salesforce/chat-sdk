@@ -427,6 +427,10 @@ providers (console in dev, your observability client in production) means changi
 event dispatch.
 
 `client.logger` and `PluginContext.logger` expose the registered logger to your code and plugins.
+The client also passes its logger to your `authAdapter` through the optional
+`AuthAdapter.setLogger(logger)`, so the bundled auth adapters report to it too (for example, an
+`onTokenRefresh` callback that throws). An adapter that was given its own `logger` keeps that one.
+A custom `AuthAdapter` can implement `setLogger` to do the same.
 `createConsoleLogger()` is the bundled console provider. Event-derived records (what each domain
 event means) come from the separate opt-in package `@salesforce/chat-sdk-logging-events`.
 

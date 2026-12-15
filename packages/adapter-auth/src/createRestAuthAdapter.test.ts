@@ -532,6 +532,94 @@ describe('createRestAuthAdapter', () => {
     expect(onTokenRefresh).toHaveBeenCalledTimes(1);
   });
 
+  it('allows a new continuation request after the shared one settles or fails', async () => {
+    fetchImpl
+      .mockResolvedValueOnce(new Response('', { status: 503 }))
+      .mockResolvedValueOnce(jsonResponse({ accessToken: 'tok-2' }))
+      .mockResolvedValueOnce(jsonResponse({ accessToken: 'tok-3' }));
+    const adapter = createRestAuthAdapter({
+      tokenEndpoint: 'https://backend.example.com/token',
+      continuationEndpoint: 'https://backend.example.com/continuation',
+      fetchImpl,
+    });
+
+    await expect(adapter.continuation?.()).rejects.toMatchObject({ status: 503 });
+    await expect(adapter.continuation?.()).resolves.toBe('tok-2');
+    await expect(adapter.continuation?.()).resolves.toBe('tok-3');
+    expect(fetchImpl).toHaveBeenCalledTimes(3);
+  });
+
+  describe('revoke() while a request is in flight', () => {
+    function deferred(): { promise: Promise<Response>; resolve: (r: Response) => void } {
+      let resolve!: (r: Response) => void;
+      const promise = new Promise<Response>((r) => {
+        resolve = r;
+      });
+      return { promise, resolve };
+    }
+    const endpoints = {
+      tokenEndpoint: 'https://backend.example.com/token',
+      continuationEndpoint: 'https://backend.example.com/continuation',
+    };
+
+    it('resolves the original caller but does not cache or report the stale token', async () => {
+      const first = deferred();
+      fetchImpl
+        .mockReturnValueOnce(first.promise)
+        .mockResolvedValueOnce(jsonResponse({ accessToken: 'tok-2' }));
+      const onTokenRefresh = vi.fn();
+      const adapter = createRestAuthAdapter({ ...endpoints, onTokenRefresh, fetchImpl });
+
+      const stale = adapter.getAccessToken();
+      await Promise.resolve();
+      await adapter.revoke?.();
+      first.resolve(jsonResponse({ accessToken: 'tok-1', lastEventId: 'evt-1' }));
+
+      await expect(stale).resolves.toBe('tok-1');
+      expect(onTokenRefresh).not.toHaveBeenCalled();
+      expect(adapter.getLastEventId?.()).toBeUndefined();
+      await expect(adapter.getAccessToken()).resolves.toBe('tok-2');
+      expect(onTokenRefresh).toHaveBeenCalledExactlyOnceWith('tok-2');
+    });
+
+    it('starts a new request for a call made after revoke() instead of joining the stale one', async () => {
+      const first = deferred();
+      fetchImpl
+        .mockReturnValueOnce(first.promise)
+        .mockResolvedValueOnce(jsonResponse({ accessToken: 'tok-2' }));
+      const adapter = createRestAuthAdapter({ ...endpoints, fetchImpl });
+
+      const stale = adapter.getAccessToken();
+      await Promise.resolve();
+      await adapter.revoke?.();
+      const fresh = adapter.getAccessToken();
+      first.resolve(jsonResponse({ accessToken: 'tok-1' }));
+
+      await expect(fresh).resolves.toBe('tok-2');
+      await stale;
+      await expect(adapter.getAccessToken()).resolves.toBe('tok-2');
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not cache a continuation token that arrives after revoke()', async () => {
+      const continued = deferred();
+      fetchImpl
+        .mockReturnValueOnce(continued.promise)
+        .mockResolvedValueOnce(jsonResponse({ accessToken: 'tok-3' }));
+      const onTokenRefresh = vi.fn();
+      const adapter = createRestAuthAdapter({ ...endpoints, onTokenRefresh, fetchImpl });
+
+      const pending = adapter.continuation?.();
+      await adapter.revoke?.();
+      continued.resolve(jsonResponse({ accessToken: 'tok-2', lastEventId: 'evt-2' }));
+
+      await expect(pending).resolves.toBe('tok-2');
+      expect(onTokenRefresh).not.toHaveBeenCalled();
+      expect(adapter.getLastEventId?.()).toBeUndefined();
+      await expect(adapter.getAccessToken()).resolves.toBe('tok-3');
+    });
+  });
+
   it('maps a non-2xx tokenEndpoint response to a thrown ApiError, not a raw string', async () => {
     fetchImpl.mockResolvedValue(new Response('{"message":"nope"}', { status: 401 }));
     const adapter = createRestAuthAdapter({

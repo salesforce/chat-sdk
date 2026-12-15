@@ -2,8 +2,8 @@ import type { LogRecord, Logger } from '@salesforce/chat-sdk-core';
 import { NOOP_LOGGER } from '@salesforce/chat-sdk-core';
 
 /**
- * The logger an adapter reports to. It starts as the `logger` option (or a no-op) and can be
- * replaced once through `AuthAdapter.setLogger`, unless the option was given.
+ * The logger an adapter reports to. It starts as the `logger` option (or a no-op) and is replaced
+ * by each call to `AuthAdapter.setLogger`, unless the option was given.
  *
  * @internal
  */

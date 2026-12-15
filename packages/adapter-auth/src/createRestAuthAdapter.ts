@@ -77,7 +77,8 @@ export interface RestAuthAdapterOptions {
   getCaptchaToken?: () => PromiseLike<string | undefined> | string | undefined;
   /**
    * Where the adapter reports a failure to build the request body (including a failing
-   * `getCaptchaToken`, before that error is rethrown) or a throwing `onTokenRefresh`. When omitted,
+   * `getCaptchaToken`, before that error is rethrown), a `getCaptchaToken` that is configured but
+   * skipped (a one-time `warn`), or a throwing `onTokenRefresh`. When omitted,
    * the adapter uses the logger of the `ChatClient` it is given to (through
    * `AuthAdapter.setLogger`), or a no-op logger when used on its own. A logger given here wins over
    * the client's.
@@ -218,7 +219,10 @@ async function fetchAccessToken(
  * - `setLogger()` adopts the client's logger, unless `logger` was given.
  * - `revoke()` clears the cached token and `lastEventId`. When `revokeEndpoint` is set, it then
  *   sends a request there and rejects with an `ApiError` on a non-2xx status. The cache is
- *   already cleared by then.
+ *   already cleared by then. A token request or continuation already in flight still resolves for
+ *   its caller, because it started with a token that was valid when it was made. Its token is
+ *   never cached and never reaches `onTokenRefresh`, so a late response cannot replace the session
+ *   that begins after `revoke()`.
  * - `continuation()` exists only when `continuationEndpoint` is set. It fetches a new token from
  *   that endpoint, replaces the cache, and returns the token. Concurrent calls share one request.
  *   It rejects with an `ApiError` on a non-2xx status.
@@ -239,6 +243,8 @@ export function createRestAuthAdapter(options: RestAuthAdapterOptions): AuthAdap
   let pendingContinuation: Promise<string> | undefined;
   let lastEventId: string | undefined;
   let warnedCaptchaSkipped = false;
+  // Bumped by `revoke()` so a request that was already in flight can tell it is now stale.
+  let generation = 0;
 
   async function getAccessToken(): Promise<string> {
     if (cachedToken) {
@@ -260,7 +266,8 @@ export function createRestAuthAdapter(options: RestAuthAdapterOptions): AuthAdap
             'so no captchaToken is sent',
         });
       }
-      pendingFetch = withClientContext(
+      const startedAt = generation;
+      const request: Promise<string> = withClientContext(
         options.fetchOptions,
         options.context,
         options.getCaptchaToken,
@@ -270,20 +277,30 @@ export function createRestAuthAdapter(options: RestAuthAdapterOptions): AuthAdap
           fetchAccessToken(options.tokenEndpoint, tokenFetchOptions, fetchImpl),
         )
         .then(({ accessToken, lastEventId: seed }) => {
-          cachedToken = accessToken;
-          lastEventId = seed;
-          logging.notify(CALLBACK_AREA, 'onTokenRefresh', options.onTokenRefresh, accessToken);
+          // A `revoke()` since the request started discards this token: it must not be cached or
+          // reported, or it would replace the session that began after the revoke.
+          if (startedAt === generation) {
+            cachedToken = accessToken;
+            lastEventId = seed;
+            logging.notify(CALLBACK_AREA, 'onTokenRefresh', options.onTokenRefresh, accessToken);
+          }
           return accessToken;
         })
         .finally(() => {
-          pendingFetch = undefined;
+          // `revoke()` may already have replaced `pendingFetch` with a newer request.
+          if (pendingFetch === request) {
+            pendingFetch = undefined;
+          }
         });
+      pendingFetch = request;
     }
     return pendingFetch;
   }
 
   async function revoke(): Promise<void> {
+    generation += 1;
     cachedToken = undefined;
+    pendingFetch = undefined;
     pendingContinuation = undefined;
     lastEventId = undefined;
     if (!options.revokeEndpoint) {
@@ -311,14 +328,17 @@ export function createRestAuthAdapter(options: RestAuthAdapterOptions): AuthAdap
   if (options.continuationEndpoint) {
     const continuationEndpoint = options.continuationEndpoint;
     const runContinuation = async (): Promise<string> => {
+      const startedAt = generation;
       const { accessToken, lastEventId: seed } = await fetchAccessToken(
         continuationEndpoint,
         options.fetchOptions,
         fetchImpl,
       );
-      cachedToken = accessToken;
-      lastEventId = seed;
-      logging.notify(CALLBACK_AREA, 'onTokenRefresh', options.onTokenRefresh, accessToken);
+      if (startedAt === generation) {
+        cachedToken = accessToken;
+        lastEventId = seed;
+        logging.notify(CALLBACK_AREA, 'onTokenRefresh', options.onTokenRefresh, accessToken);
+      }
       return accessToken;
     };
     // Core refreshes from two independent places (an HTTP 401 and an SSE auth drop), so concurrent

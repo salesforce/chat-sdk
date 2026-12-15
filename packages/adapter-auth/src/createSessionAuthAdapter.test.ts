@@ -252,6 +252,75 @@ describe('createSessionAuthAdapter', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(2);
   });
 
+  describe('revoke() while an exchange is in flight', () => {
+    function deferred(): { promise: Promise<Response>; resolve: (r: Response) => void } {
+      let resolve!: (r: Response) => void;
+      const promise = new Promise<Response>((r) => {
+        resolve = r;
+      });
+      return { promise, resolve };
+    }
+
+    it('resolves the original caller but does not cache or report the stale token', async () => {
+      const first = deferred();
+      fetchImpl.mockReturnValueOnce(first.promise).mockResolvedValueOnce(envelope('tok-2'));
+      const onTokenRefresh = vi.fn();
+      const adapter = createSessionAuthAdapter({
+        developerName: 'MIAW_Deployment',
+        onTokenRefresh,
+        fetchImpl,
+      });
+
+      const stale = adapter.getAccessToken();
+      await Promise.resolve();
+      await adapter.revoke?.();
+      first.resolve(envelope('tok-1', 'evt-1'));
+
+      await expect(stale).resolves.toBe('tok-1');
+      expect(onTokenRefresh).not.toHaveBeenCalled();
+      expect(adapter.getLastEventId?.()).toBeUndefined();
+      await expect(adapter.getAccessToken()).resolves.toBe('tok-2');
+      expect(onTokenRefresh).toHaveBeenCalledExactlyOnceWith('tok-2');
+    });
+
+    it('starts a new exchange for a call made after revoke() instead of joining the stale one', async () => {
+      const first = deferred();
+      fetchImpl.mockReturnValueOnce(first.promise).mockResolvedValueOnce(envelope('tok-2'));
+      const adapter = createSessionAuthAdapter({ developerName: 'MIAW_Deployment', fetchImpl });
+
+      const stale = adapter.getAccessToken();
+      await Promise.resolve();
+      await adapter.revoke?.();
+      const fresh = adapter.getAccessToken();
+      first.resolve(envelope('tok-1'));
+
+      await expect(fresh).resolves.toBe('tok-2');
+      await stale;
+      await expect(adapter.getAccessToken()).resolves.toBe('tok-2');
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not cache a continuation token that arrives after revoke()', async () => {
+      const continued = deferred();
+      fetchImpl.mockReturnValueOnce(continued.promise).mockResolvedValueOnce(envelope('tok-3'));
+      const onTokenRefresh = vi.fn();
+      const adapter = createSessionAuthAdapter({
+        developerName: 'MIAW_Deployment',
+        onTokenRefresh,
+        fetchImpl,
+      });
+
+      const pending = adapter.continuation?.();
+      await adapter.revoke?.();
+      continued.resolve(envelope('tok-2', 'evt-2'));
+
+      await expect(pending).resolves.toBe('tok-2');
+      expect(onTokenRefresh).not.toHaveBeenCalled();
+      expect(adapter.getLastEventId?.()).toBeUndefined();
+      await expect(adapter.getAccessToken()).resolves.toBe('tok-3');
+    });
+  });
+
   it('revoke() clears the cached token so the next getAccessToken() re-fetches', async () => {
     fetchImpl
       .mockResolvedValueOnce(envelope('tok-1', 'evt-1'))

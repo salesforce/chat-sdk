@@ -53,8 +53,8 @@ export interface GuestAuthAdapterOptions {
   /**
    * Supplies the CAPTCHA verification token the service requires when reCAPTCHA is enabled for the
    * deployment. It is called every time the adapter requests a new access token, because a CAPTCHA
-   * token is single-use, and is not called for a cached or `initialToken` token or for
-   * `continuation()`. The token is sent as `captchaToken` only when this resolves to a non-empty
+   * token is single-use, and is not called for a cached or `initialToken` token. It is not called
+   * for `continuation()` either, unless that has to fetch a token first. The token is sent as `captchaToken` only when this resolves to a non-empty
    * string; resolve to `undefined` to send none. When it throws or rejects, the token request is
    * not sent, the error is logged at `error`, and it reaches the caller of `getAccessToken()`.
    */

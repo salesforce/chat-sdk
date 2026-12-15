@@ -82,7 +82,8 @@ continue a guest token.
 
 When reCAPTCHA is enabled for the deployment, the service rejects a token request that has no
 CAPTCHA token. Supply one with `getCaptchaToken`. A CAPTCHA token is single-use, so the adapter
-calls it every time it requests a new access token (and not for a cached token or a continuation).
+calls it every time it requests a new access token (and not for a cached token, or for a continuation
+that already has a token to continue).
 The token is sent as `captchaToken` only when the function resolves to a non-empty string.
 
 ```ts

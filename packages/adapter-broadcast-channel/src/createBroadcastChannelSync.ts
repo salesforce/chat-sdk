@@ -58,7 +58,10 @@ export interface BroadcastChannelSync {
    * listeners/state a second time. Otherwise it records the key, broadcasts the event to other
    * tabs, and passes it through. Since every tab holds its own independent SSE connection, this
    * dedup is what prevents the same server-pushed event from being applied twice — once from this
-   * tab's own connection and once relayed from another tab's connection.
+   * tab's own connection and once relayed from another tab's connection. An event with no key (it
+   * has neither an `abstractMessage.id` nor a `conversationEntry.identifier`, such as
+   * `conversation:started`) is passed through, but it is not de-duplicated or broadcast, so it
+   * stays in the tab that dispatched it.
    */
   middleware: MiddlewareAdapter;
   /**

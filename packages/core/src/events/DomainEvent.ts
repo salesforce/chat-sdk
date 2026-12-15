@@ -22,8 +22,8 @@ interface BaseDomainEvent {
   conversationId: Uuid;
   /** The raw SSE envelope this event was derived from, if any — kept for consumers that need
    * access to fields this SDK doesn't normalize (e.g. `channelPlatformKey`). Absent for events
-   * synthesized from REST responses rather than SSE (currently none, but keeps the shape honest
-   * for `transport:error`, which can fire from either transport). */
+   * synthesized locally with nothing to derive one from, such as `conversation:started`, whose
+   * missing envelope is also what keeps it tab-local. */
   sourceEnvelope?: SseEnvelope;
 }
 
@@ -134,6 +134,21 @@ export interface ConversationClosedDomainEvent extends BaseDomainEvent {
   type: 'conversation:closed';
   /** The closed conversation: its routing status, or only its identifier. */
   payload: ConversationRoutingStatusResponse | { conversationIdentifier: Uuid };
+}
+
+/**
+ * A conversation became the active one, before any message or streaming token. It sets
+ * `ChatState.conversationId`. The lifecycle controller dispatches it after it claims an id (whether
+ * it created, joined, or resumed that conversation), and `client.conversations.create` dispatches
+ * it once a create succeeds. It is how `ChatState.conversationId` (and so every secondary that
+ * mirrors it) learns the id from the start of a new chat. The SDK synthesizes it locally, so
+ * `buildConversationStartedEvent` omits the optional `sourceEnvelope` key entirely, and cross-tab
+ * relay and persistence (both keyed on an entry identifier from the envelope) neither relay nor
+ * store it.
+ */
+export interface ConversationStartedDomainEvent extends BaseDomainEvent {
+  /** Event type discriminant, always `'conversation:started'`. */
+  type: 'conversation:started';
 }
 
 /**
@@ -265,6 +280,8 @@ export interface DomainEventMap {
   'delivery:ack': DeliveryAckDomainEvent;
   /** The `read:ack` event: {@link ReadAckDomainEvent}. */
   'read:ack': ReadAckDomainEvent;
+  /** The `conversation:started` event: {@link ConversationStartedDomainEvent}. */
+  'conversation:started': ConversationStartedDomainEvent;
   /** The `conversation:closed` event: {@link ConversationClosedDomainEvent}. */
   'conversation:closed': ConversationClosedDomainEvent;
   /** The `transport:error` event: {@link TransportErrorDomainEvent}. */

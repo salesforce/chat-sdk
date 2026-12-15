@@ -35,11 +35,10 @@ export interface ChatWidgetProps {
  *
  * The composer wires a plain `<input>`+button to `useSendMessage()` directly rather than using
  * `<Composer>`'s render prop: `<Composer>`'s `onSubmit` omits an explicit `conversationId`, which
- * falls back to `useChatState().conversationId` — but that stays `null` until the *first inbound*
- * `message` domain event arrives (see `useConversation`'s doc comment in
- * `@salesforce/chat-sdk-react`). That's too late for exactly the message this demo needs to
- * send first, so `conversationId` (generated once by `useConversationLifecycle` and passed down
- * from `App.tsx`) is threaded through and passed explicitly to `sendMessage` instead.
+ * falls back to `useChatState().conversationId`, which is `null` until a conversation starts (see
+ * `useConversation`'s doc comment in `@salesforce/chat-sdk-react`). This demo keeps it simple and
+ * threads `conversationId` (generated once by `useConversationLifecycle` and passed down from
+ * `App.tsx`) through, passing it explicitly to `sendMessage` instead.
  */
 export function ChatWidget({
   status,

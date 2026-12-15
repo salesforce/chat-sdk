@@ -69,7 +69,10 @@ export interface PluginStateMap {}
 
 /** Minimal normalized snapshot of chat state, kept small deliberately — see module doc comment. */
 export interface ChatState {
-  /** Id of the current conversation, or `null` when there is none. */
+  /** Id of the active conversation, or `null` when there is none. A `conversation:started` event
+   * sets it (the lifecycle controller dispatches it after claiming an id, and a successful
+   * `conversations.create` dispatches it), so it is known before any message arrives. Without that
+   * event, the first `message` or `streaming:token` sets it. */
   conversationId: Uuid | null;
   /** Messages of the conversation, as {@link ChatStateMessage} entries. */
   messages: ChatStateMessage[];

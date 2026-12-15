@@ -7,8 +7,9 @@ import { useChatState } from './useChatState';
 export interface UseSendMessageResult {
   /**
    * Sends a plain-text message to `conversationId` (defaults to the current conversation
-   * tracked by the active `StateAdapter`; rejects if there isn't one yet — create a conversation
-   * first via `client.conversations.create(...)`).
+   * tracked by the active `StateAdapter`; rejects if there isn't one yet — start a conversation
+   * first, for example with `useConversationLifecycle` or `client.conversations.create(...)`,
+   * which both set it).
    *
    * @param text - The message text. It is sent as is; no trimming is applied.
    * @param conversationId - Target conversation. Defaults to the current conversation.

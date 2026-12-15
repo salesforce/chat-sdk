@@ -77,6 +77,7 @@ const STATE_AFFECTING_EVENT_TYPES: ReadonlySet<DomainEvent['type']> = new Set([
   'queue:position',
   'routing:result',
   'session:statusChanged',
+  'conversation:started',
   'conversation:closed',
   'auth:sessionDiscarded',
 ]);
@@ -84,7 +85,7 @@ const STATE_AFFECTING_EVENT_TYPES: ReadonlySet<DomainEvent['type']> = new Set([
 /** Whether {@link reduceChatState} may change state for `event`. That holds for the event types
  * `message`, `streaming:token`, `typing:started`, `typing:stopped`, `participant:changed`,
  * `delivery:ack`, `read:ack`, `queue:position`, `routing:result`, `session:statusChanged`,
- * `conversation:closed`, and `auth:sessionDiscarded`.
+ * `conversation:started`, `conversation:closed`, and `auth:sessionDiscarded`.
  *
  * @param event - The event to check.
  * @returns `false` when the event is a guaranteed no-op for core state. Plugin state slices are
@@ -138,6 +139,8 @@ function withAppendedToken(message: ChatStateMessage, tokenText: string): ChatSt
  * on the message whose `entryId` they name; an ack for an unknown entry is dropped, not queued. A
  * `streaming:token` appends its text to the message with `targetMessageIdentifier`, creating a
  * placeholder if none exists yet; it only sets `conversationId` when it creates that placeholder.
+ * `conversation:started` sets `conversationId` without touching anything else, so the id is known
+ * from the start of a new chat; repeats for the same id are no-ops.
  *
  * @param state - Current state.
  * @param event - Domain event to apply.
@@ -305,6 +308,10 @@ function reduceCore(
       return state.sessionStatus === event.payload.sessionStatus
         ? state
         : { ...state, sessionStatus: event.payload.sessionStatus };
+    case 'conversation:started':
+      return state.conversationId === event.conversationId
+        ? state
+        : { ...state, conversationId: event.conversationId };
     case 'conversation:closed':
       return state.connectionStatus === 'disconnected'
         ? state

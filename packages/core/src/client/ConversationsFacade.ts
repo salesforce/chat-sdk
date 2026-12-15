@@ -7,11 +7,16 @@ import type {
   ListConversationsQuery,
   ListConversationsResponse,
 } from '@salesforce/chat-sdk-types';
+import type { DomainEvent } from '../events/DomainEvent';
+import { buildConversationStartedEvent } from '../events/conversationStarted';
 import type { HttpClient } from '../http/HttpClient';
 
 /** `client.conversations.*` — thin pass-through to {@link HttpClient}'s conversation-lifecycle
  * methods, plus the `esDeveloperName` this client was constructed with so callers don't have to
- * repeat it on every call. `ChatClient` creates it; read it from `client.conversations`.
+ * repeat it on every call. `ChatClient` creates it; read it from `client.conversations`. A
+ * successful `create` also dispatches `conversation:started`, so the new conversation's id is in
+ * `ChatState` before its first message. Without a `dispatch` function (`ChatClient` always passes
+ * one), `create` does not announce `conversation:started`.
  *
  * Every method rejects with {@link ApiError} when the service answers with a non-2xx status, with
  * `MissingAuthAdapterError` when the client has no `AuthAdapter`, and with
@@ -25,15 +30,20 @@ export class ConversationsFacade {
    * @param http - The client that sends the requests.
    * @param esDeveloperName - The embedded service developer name added to each request that
    * needs it.
+   * @param dispatch - Called with the `conversation:started` event after a successful `create`.
+   * Defaults to a function that does nothing.
    */
   constructor(
     private readonly http: HttpClient,
     private readonly esDeveloperName: string,
+    private readonly dispatch: (event: DomainEvent) => void = () => {},
   ) {}
 
   /**
    * Creates a conversation with the id you supply. The service does not return the conversation:
-   * the id in `request` is the one to use afterwards.
+   * the id in `request` is the one to use afterwards. When the service accepts the request, this
+   * method dispatches `conversation:started` for that id, which makes it the active conversation in
+   * `ChatState`. A refused request dispatches nothing.
    *
    * @param request - The create request, including the `conversationId`. `esDeveloperName` is
    * added for you.
@@ -46,8 +56,9 @@ export class ConversationsFacade {
    * await client.conversations.create({ conversationId: crypto.randomUUID() });
    * ```
    */
-  create(request: Omit<CreateConversationRequest, 'esDeveloperName'>): Promise<void> {
-    return this.http.createConversation({ ...request, esDeveloperName: this.esDeveloperName });
+  async create(request: Omit<CreateConversationRequest, 'esDeveloperName'>): Promise<void> {
+    await this.http.createConversation({ ...request, esDeveloperName: this.esDeveloperName });
+    this.dispatch(buildConversationStartedEvent(request.conversationId));
   }
 
   /**

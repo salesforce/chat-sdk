@@ -62,6 +62,7 @@ function setup(
     requestOpen?: () => void;
     resume?: ConversationResumeOptions;
     createParams?: ConversationLifecycleControllerOptions['createParams'];
+    conversationId?: ConversationLifecycleControllerOptions['conversationId'];
     deferCreate?: boolean;
     plugins?: readonly AnyClientPlugin[];
     logger?: Logger;
@@ -106,6 +107,7 @@ function setup(
     requestOpen: overrides.requestOpen,
     resume: overrides.resume,
     createParams: overrides.createParams,
+    conversationId: overrides.conversationId,
     deferCreate: overrides.deferCreate,
   });
   const deactivate = controller.activate();
@@ -962,6 +964,251 @@ describe('ConversationLifecycleController', () => {
           conversationId: ctx.controller.getSnapshot().conversationId,
         });
       });
+    });
+  });
+
+  describe('consumer-supplied conversation id', () => {
+    const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+    const SUPPLIED = '11111111-1111-4111-8111-111111111111';
+
+    it('uses the supplied id for the claim, the create call, and the snapshot', async () => {
+      const ctx = setup({ conversationId: () => SUPPLIED });
+      ctx.controller.setOpen(true);
+      await until(ctx.controller, 'ready');
+      expect(ctx.coordinator.claim).toHaveBeenCalledWith(SUPPLIED);
+      expect(ctx.http.createConversation).toHaveBeenCalledWith({
+        esDeveloperName: 'd',
+        conversationId: SUPPLIED,
+      });
+      expect(ctx.controller.getSnapshot().conversationId).toBe(SUPPLIED);
+      expect(ctx.storage.get()).toBe(SUPPLIED);
+    });
+
+    it('accepts an async supplier', async () => {
+      const ctx = setup({ conversationId: async () => SUPPLIED });
+      ctx.controller.setOpen(true);
+      await until(ctx.controller, 'ready');
+      expect(ctx.controller.getSnapshot().conversationId).toBe(SUPPLIED);
+    });
+
+    it('generates an id when no supplier is given', async () => {
+      const { controller, coordinator } = await ready();
+      expect(coordinator.claim).toHaveBeenCalledWith(controller.getSnapshot().conversationId);
+    });
+
+    it('reads the supplier after the deferCreate hold, not at construction', async () => {
+      let id = 'too-early';
+      const conversationId = vi.fn(() => id);
+      const ctx = setup({ conversationId, deferCreate: true });
+      ctx.controller.setOpen(true);
+      await flush();
+      expect(conversationId).not.toHaveBeenCalled();
+      expect(ctx.coordinator.claim).not.toHaveBeenCalled();
+
+      id = SUPPLIED;
+      ctx.controller.releaseCreate();
+      await until(ctx.controller, 'ready');
+      expect(conversationId).toHaveBeenCalledTimes(1);
+      expect(ctx.http.createConversation).toHaveBeenCalledWith({
+        esDeveloperName: 'd',
+        conversationId: SUPPLIED,
+      });
+    });
+
+    it('prefers a resumed conversation and does not call the supplier', async () => {
+      const conversationId = vi.fn(() => SUPPLIED);
+      const ctx = setup({
+        conversationId,
+        resume: {},
+        http: { listConversations: vi.fn().mockResolvedValue(openList(['open-one', 1])) },
+      });
+      ctx.controller.setOpen(true);
+      await until(ctx.controller, 'ready');
+      expect(conversationId).not.toHaveBeenCalled();
+      expect(ctx.controller.getSnapshot().conversationId).toBe('open-one');
+      expect(ctx.http.createConversation).not.toHaveBeenCalled();
+    });
+
+    it('prefers a stored id and does not call the supplier', async () => {
+      const conversationId = vi.fn(() => SUPPLIED);
+      const ctx = setup({ conversationId });
+      ctx.storage.set('stored');
+      ctx.controller.setOpen(true);
+      await until(ctx.controller, 'ready');
+      expect(conversationId).not.toHaveBeenCalled();
+      expect(ctx.controller.getSnapshot().conversationId).toBe('stored');
+      expect(ctx.http.createConversation).not.toHaveBeenCalled();
+    });
+
+    it('joins a sibling that claims during the hold without calling the supplier', async () => {
+      const conversationId = vi.fn(() => SUPPLIED);
+      const ctx = setup({ conversationId, deferCreate: true });
+      ctx.controller.setOpen(true);
+      await flush();
+      ctx.storage.siblingSet('theirs');
+      await until(ctx.controller, 'ready');
+      expect(conversationId).not.toHaveBeenCalled();
+      expect(ctx.controller.getSnapshot().conversationId).toBe('theirs');
+      expect(ctx.http.createConversation).not.toHaveBeenCalled();
+    });
+
+    it('lets a sibling that wins the claim race win and warns that the supplied id was dropped', async () => {
+      const log = vi.fn();
+      const ctx = setup({ conversationId: () => SUPPLIED, logger: { log } });
+      vi.mocked(ctx.coordinator.claim).mockResolvedValueOnce('theirs');
+      ctx.controller.setOpen(true);
+      await until(ctx.controller, 'ready');
+      expect(ctx.controller.getSnapshot().conversationId).toBe('theirs');
+      expect(ctx.http.createConversation).not.toHaveBeenCalled();
+      expect(log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          level: 'warn',
+          area: 'lifecycle.claim',
+          context: { conversationId: 'theirs', suppliedConversationId: SUPPLIED },
+        }),
+      );
+    });
+
+    it('does not warn when the supplied id wins', async () => {
+      const log = vi.fn();
+      await ready({ conversationId: () => SUPPLIED, logger: { log } });
+      expect(log.mock.calls.filter(([record]) => record.level === 'warn')).toEqual([]);
+    });
+
+    it('uses a non-UUID supplied id for the claim and create, and logs a warning', async () => {
+      const log = vi.fn();
+      const ctx = await ready({ conversationId: () => 'my-session-1', logger: { log } });
+      expect(ctx.coordinator.claim).toHaveBeenCalledWith('my-session-1');
+      expect(ctx.http.createConversation).toHaveBeenCalledWith({
+        esDeveloperName: 'd',
+        conversationId: 'my-session-1',
+      });
+      expect(ctx.controller.getSnapshot().conversationId).toBe('my-session-1');
+      expect(log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          level: 'warn',
+          area: 'lifecycle.claim',
+          context: { suppliedConversationId: 'my-session-1' },
+        }),
+      );
+    });
+
+    it('asks the supplier again for each new conversation after one closes', async () => {
+      const SECOND = '22222222-2222-4222-8222-222222222222';
+      const ids = [SUPPLIED, SECOND];
+      const conversationId = vi.fn(() => ids.shift()!);
+      const ctx = await ready({ conversationId });
+      ctx.client.dispatch({
+        type: 'conversation:closed',
+        conversationId: SUPPLIED,
+        payload: { conversationIdentifier: SUPPLIED },
+      } as never);
+      ctx.controller.start();
+      await until(ctx.controller, 'ready');
+      expect(ctx.controller.getSnapshot().conversationId).toBe(SECOND);
+      expect(conversationId).toHaveBeenCalledTimes(2);
+    });
+
+    it('fails the bootstrap, without claiming, when the supplier rejects', async () => {
+      const ctx = setup({ conversationId: () => Promise.reject(new Error('no id')) });
+      ctx.controller.setOpen(true);
+      await until(ctx.controller, 'error');
+      expect(ctx.controller.getSnapshot().error?.message).toBe('no id');
+      expect(ctx.coordinator.claim).not.toHaveBeenCalled();
+      expect(ctx.http.createConversation).not.toHaveBeenCalled();
+    });
+
+    it.each(['', '   '])('fails the bootstrap when the supplier returns %j', async (value) => {
+      const ctx = setup({ conversationId: () => value });
+      ctx.controller.setOpen(true);
+      await until(ctx.controller, 'error');
+      expect(ctx.controller.getSnapshot().error?.message).toMatch(/non-empty string/);
+      expect(ctx.coordinator.claim).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('conversation:started', () => {
+    const collect = (client: ChatClient) => {
+      const ids: string[] = [];
+      client.addEventListener('conversation:started', (event) => {
+        if (event.type === 'conversation:started') ids.push(event.conversationId);
+      });
+      return ids;
+    };
+
+    it('announces a created conversation once, and puts its id in state', async () => {
+      const ctx = setup();
+      const ids = collect(ctx.client);
+      expect(ctx.client.state.getSnapshot().conversationId).toBeNull();
+      ctx.controller.setOpen(true);
+      await until(ctx.controller, 'ready');
+      const { conversationId } = ctx.controller.getSnapshot();
+      expect(ids).toEqual([conversationId]);
+      expect(ctx.client.state.getSnapshot().conversationId).toBe(conversationId);
+    });
+
+    it('announces a conversation created after a deferCreate hold only once it exists', async () => {
+      const ctx = setup({ deferCreate: true });
+      const ids = collect(ctx.client);
+      ctx.controller.setOpen(true);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      expect(ids).toEqual([]);
+      ctx.controller.releaseCreate();
+      await until(ctx.controller, 'ready');
+      expect(ids).toEqual([ctx.controller.getSnapshot().conversationId]);
+    });
+
+    it('announces a joined (stored or sibling-claimed) conversation', async () => {
+      const ctx = setup();
+      const ids = collect(ctx.client);
+      ctx.storage.set('theirs');
+      ctx.controller.setOpen(true);
+      await until(ctx.controller, 'ready');
+      expect(ids).toEqual(['theirs']);
+      expect(ctx.client.state.getSnapshot().conversationId).toBe('theirs');
+    });
+
+    it('announces a resumed conversation', async () => {
+      const ctx = setup({
+        resume: {},
+        http: { listConversations: vi.fn().mockResolvedValue(openList(['open-one', 1])) },
+      });
+      const ids = collect(ctx.client);
+      ctx.controller.setOpen(true);
+      await until(ctx.controller, 'ready');
+      expect(ids).toEqual(['open-one']);
+    });
+
+    it('announces a conversation that already existed on create (409)', async () => {
+      const ctx = setup({
+        http: {
+          createConversation: vi
+            .fn()
+            .mockRejectedValue(
+              new ApiError({ status: 409, endpoint: '/c', method: 'POST', body: null }),
+            ),
+        },
+      });
+      const ids = collect(ctx.client);
+      ctx.controller.setOpen(true);
+      await until(ctx.controller, 'ready');
+      expect(ids).toEqual([ctx.controller.getSnapshot().conversationId]);
+    });
+
+    it('does not announce a conversation whose create failed', async () => {
+      const ctx = setup({
+        http: {
+          createConversation: vi
+            .fn()
+            .mockRejectedValue(
+              new ApiError({ status: 500, endpoint: '/c', method: 'POST', body: null }),
+            ),
+        },
+      });
+      const ids = collect(ctx.client);
+      ctx.controller.setOpen(true);
+      await until(ctx.controller, 'error');
+      expect(ids).toEqual([]);
     });
   });
 

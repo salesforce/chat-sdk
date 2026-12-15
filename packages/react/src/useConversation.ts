@@ -4,8 +4,10 @@ import { useChatState } from './useChatState';
 
 /** The value returned by {@link useConversation}. */
 export interface ConversationInfo {
-  /** `null` until the first `message` domain event arrives for a conversation — the built-in
-   * `StateAdapter` derives this from traffic rather than from a separate routing-status call. */
+  /** `null` until a conversation starts: the `conversation:started` event (dispatched when the
+   * lifecycle controller claims an id or `conversations.create` succeeds) sets it, so it is known
+   * before the first message. A conversation driven some other way still sets it on its first
+   * `message` domain event. */
   conversationId: Uuid | null;
   /** Current connection status (`disconnected` | `connecting` | `connected` | `reconnecting`). */
   connectionStatus: ConnectionStatus;

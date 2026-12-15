@@ -66,6 +66,32 @@ describe('primary / secondary', () => {
     expect(secondary.state.getSnapshot().typingParticipants).toEqual(['a']);
   });
 
+  it('shows a new conversation id in the secondary state before any message', async () => {
+    const createConversation = vi.fn().mockResolvedValue(undefined);
+    const { primary, secondary } = setup({ createConversation });
+    await secondary.connect();
+    expect(secondary.state.getSnapshot().conversationId).toBeNull();
+    const listener = vi.fn();
+    secondary.addEventListener('conversation:started', listener);
+
+    // A create forwarded from the secondary and one made directly on the primary both announce it.
+    await secondary.conversations.create({ conversationId: 'conv-new' });
+    await flush();
+    expect(secondary.state.getSnapshot().conversationId).toBe('conv-new');
+    expect(listener).toHaveBeenCalledOnce();
+
+    primary.dispatch({ type: 'conversation:started', conversationId: 'conv-other' });
+    await flush();
+    expect(secondary.state.getSnapshot().conversationId).toBe('conv-other');
+  });
+
+  it('hands a secondary that connects later the already-known conversation id', async () => {
+    const { primary, secondary } = setup();
+    primary.dispatch({ type: 'conversation:started', conversationId: 'conv-early' });
+    await secondary.connect();
+    expect(secondary.state.getSnapshot().conversationId).toBe('conv-early');
+  });
+
   it('delivers primary domain events to secondary listeners', async () => {
     const { primary, secondary } = setup();
     await secondary.connect();

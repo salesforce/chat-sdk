@@ -7,6 +7,9 @@
   an anonymous end user would, so no backend is needed. Production-ready, but a guest is only as
   trusted as any anonymous visitor — never gate anything sensitive behind it. Supports reCAPTCHA
   (`getCaptchaToken`), resuming a stored token (`initialToken`), and continuation.
+- **`createDevAuthAdapter`** — local development only: `'staticToken'` mode returns a token you
+  paste in. Its `'unauthenticated'` mode is deprecated in favor of `createGuestAuthAdapter` (see
+  [Migrating](#migrating-from-createdevauthadapter)).
 - **`createRestAuthAdapter`** — delegates token minting to your own backend (`tokenEndpoint`,
   optional `continuationEndpoint`/`revokeEndpoint`), for signed-in users. Production-appropriate:
   no Salesforce credentials ever reach the client.
@@ -16,7 +19,7 @@
   so the request rides on the session cookie and needs no explicit bearer token (one can still be
   supplied via `getSessionToken` if the host page provides one out-of-band).
 
-All three implement the optional `AuthAdapter.getLastEventId()`, which `connect()` uses to seed the first SSE
+The guest, REST, and session adapters implement the optional `AuthAdapter.getLastEventId()`, which `connect()` uses to seed the first SSE
 connection's `Last-Event-Id` (so events published between token issuance and the stream opening are replayed).
 `createGuestAuthAdapter` and `createSessionAuthAdapter` take it from the token response; `createRestAuthAdapter`
 returns the `lastEventId` your backend passes through in its response, if any. A custom adapter can omit the
@@ -98,8 +101,8 @@ If `getCaptchaToken` throws or rejects, no token request is sent, the error is l
 
 Persist the token in `onTokenRefresh`, which fires every time the token changes (including on
 continuation), and pass it back as `initialToken`. The same guest identity and conversation then
-resume instead of a new guest starting. To keep the same `deviceId` as well, read it from
-`onAccessToken(response.context.deviceId)` and pass it as `deviceId`.
+resume instead of a new guest starting. To keep the same `deviceId` as well, read
+`response.context.deviceId` in `onAccessToken` and pass it as `deviceId`.
 
 ```ts
 const authAdapter = createGuestAuthAdapter({
@@ -108,12 +111,24 @@ const authAdapter = createGuestAuthAdapter({
   esDeveloperName: 'MyDeployment',
   initialToken: localStorage.getItem('chatToken') ?? undefined,
   onTokenRefresh: (token) => localStorage.setItem('chatToken', token),
+  onRevoke: () => localStorage.removeItem('chatToken'),
 });
 ```
 
 `revoke()` is local-only: it clears the cached token without a network call, because the revoke
-endpoint is for authenticated users only. The next `getAccessToken()` then requests a new guest
-token, which starts a new guest.
+endpoint is for authenticated users only. It then calls `onRevoke`, where you should remove the
+token you stored. Otherwise a reload before the next token is fetched would resume the abandoned
+guest. The next `getAccessToken()` requests a new guest token, which starts a new guest.
+
+A call already in flight when `revoke()` runs finishes with the token it started with, which was
+valid when the call was made. That token is never cached and never reaches the callbacks, so a late
+response cannot replace the session that starts after `revoke()`.
+
+A resumed token that has already expired should not be expected to continue: the continuation
+endpoint needs a valid token and does not extend its lifetime. When the first request after a
+reload fails this way, `continuation()` rejects with an `ApiError`, and core's auth recovery then
+calls `revoke()` and reconnects as a new guest. The earlier conversation is not recoverable. The
+adapter does not start a new guest on its own.
 
 ### Migrating from `createDevAuthAdapter`
 

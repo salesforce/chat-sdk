@@ -122,6 +122,7 @@ async function fetchSessionAccessToken(
  * - `getLastEventId()` returns the `lastEventId` of the latest exchange, or `undefined`.
  * - `revoke()` clears the cached token and `lastEventId`. It makes no network call.
  * - `continuation()` runs the exchange again, replaces the cache, and returns the new token.
+ *   Concurrent calls share one exchange.
  * - `setLogger()` adopts the client's logger, unless `logger` was given.
  *
  * @throws An `ApiError` from `getAccessToken()` or `continuation()` when the endpoint answers
@@ -138,6 +139,7 @@ export function createSessionAuthAdapter(options: SessionAuthAdapterOptions): Au
   const fetchImpl = options.fetchImpl ?? ((url, init) => fetch(url, init));
   let cachedToken: string | undefined;
   let pendingFetch: Promise<string> | undefined;
+  let pendingContinuation: Promise<string> | undefined;
   let lastEventId: string | undefined;
   const logging = createAdapterLogging(options.logger);
 
@@ -167,12 +169,25 @@ export function createSessionAuthAdapter(options: SessionAuthAdapterOptions): Au
     return pendingFetch;
   }
 
-  async function continuation(): Promise<string> {
-    return store(await fetchSessionAccessToken(options, fetchImpl));
+  // Core refreshes from two independent places (an HTTP 401 and an SSE auth drop), so concurrent
+  // calls share one exchange.
+  function continuation(): Promise<string> {
+    if (!pendingContinuation) {
+      const request: Promise<string> = fetchSessionAccessToken(options, fetchImpl)
+        .then(store)
+        .finally(() => {
+          if (pendingContinuation === request) {
+            pendingContinuation = undefined;
+          }
+        });
+      pendingContinuation = request;
+    }
+    return pendingContinuation;
   }
 
   async function revoke(): Promise<void> {
     cachedToken = undefined;
+    pendingContinuation = undefined;
     lastEventId = undefined;
   }
 

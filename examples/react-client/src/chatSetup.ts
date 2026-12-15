@@ -40,7 +40,8 @@ const APP_ID = 'example-react-client';
  * see `AUTH_TOKEN_STORAGE_KEY`'s doc comment) via `initialToken`, and writes every new token back
  * through `onTokenRefresh`, including one from a continuation, so the stored token never goes
  * stale. When `AuthRecoveryController` calls `revoke()` on an expired-token error, the adapter
- * genuinely refetches a fresh guest token instead of being stuck.
+ * genuinely refetches a fresh guest token instead of being stuck, and `onRevoke` drops the stored
+ * token so a reload cannot resume the abandoned guest.
  *
  * A deployment with reCAPTCHA enabled also needs `getCaptchaToken`, which should resolve to a fresh
  * reCAPTCHA token on every call; the mock server does not require one, so this example omits it.
@@ -57,6 +58,9 @@ function createAuthAdapter(config: AppConfig): AuthAdapter {
     initialToken: cachedToken,
     onTokenRefresh: (token) => {
       localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
+    },
+    onRevoke: () => {
+      localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
     },
   });
 }

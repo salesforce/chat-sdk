@@ -240,6 +240,18 @@ describe('createSessionAuthAdapter', () => {
     expect(onTokenRefresh).toHaveBeenLastCalledWith('tok-2');
   });
 
+  it('shares one exchange between concurrent continuation() calls', async () => {
+    fetchImpl.mockImplementation(() => Promise.resolve(envelope('tok-2', 'evt-2')));
+    const adapter = createSessionAuthAdapter({ developerName: 'MIAW_Deployment', fetchImpl });
+
+    const [a, b] = await Promise.all([adapter.continuation?.(), adapter.continuation?.()]);
+
+    expect([a, b]).toEqual(['tok-2', 'tok-2']);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    await expect(adapter.continuation?.()).resolves.toBe('tok-2');
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+  });
+
   it('revoke() clears the cached token so the next getAccessToken() re-fetches', async () => {
     fetchImpl
       .mockResolvedValueOnce(envelope('tok-1', 'evt-1'))

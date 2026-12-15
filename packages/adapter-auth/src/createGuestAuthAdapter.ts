@@ -58,7 +58,7 @@ export interface GuestAuthAdapterOptions {
    * string; resolve to `undefined` to send none. When it throws or rejects, the token request is
    * not sent, the error is logged at `error`, and it reaches the caller of `getAccessToken()`.
    */
-  getCaptchaToken?: () => Promise<string | undefined> | string | undefined;
+  getCaptchaToken?: () => PromiseLike<string | undefined> | string | undefined;
   /** Override for `fetch`, e.g. for tests. Defaults to `globalThis.fetch`. */
   fetchImpl?: FetchLike;
   /**
@@ -83,6 +83,14 @@ export interface GuestAuthAdapterOptions {
    * is logged at `warn` and otherwise ignored, so it cannot fail the token call.
    */
   onTokenRefresh?: (token: string) => void;
+  /**
+   * Invoked when `revoke()` clears the cached token, which is when the chat ends or the session is
+   * discarded. Remove the token you persisted in {@link GuestAuthAdapterOptions.onTokenRefresh}
+   * here. Otherwise a reload before the next token is fetched would resume the abandoned guest
+   * through {@link GuestAuthAdapterOptions.initialToken}. An error it throws is logged at `warn`
+   * and otherwise ignored.
+   */
+  onRevoke?: () => void;
   /** Invoked with the full access-token response every time one is fetched. Unlike
    * {@link GuestAuthAdapterOptions.onTokenRefresh}, it is not invoked for `continuation()`, whose
    * response carries no `context`. Use it to read the `context`, such as the service-generated
@@ -154,14 +162,16 @@ async function requestJson<T>(
  *   or `onTokenRefresh` is logged and ignored.
  * - `getLastEventId()` returns the `lastEventId` of the latest token response, or `undefined`.
  * - `continuation()` gets a token if there is none, then calls the continuation endpoint with it
- *   as the bearer token, and replaces the cache with the new token. It rejects with an
- *   {@link @salesforce/chat-sdk-core!ApiError} on a non-2xx status.
+ *   as the bearer token, and replaces the cache with the new token. Concurrent calls share one
+ *   request. It rejects with an {@link @salesforce/chat-sdk-core!ApiError} on a non-2xx status.
  * - `setLogger()` adopts the client's logger, unless `logger` was given.
  * - `revoke()` clears the cached token and `lastEventId` locally and makes no network call: the
  *   revoke endpoint is for authenticated users only, and a guest token is never revoked on the
- *   service. The next `getAccessToken()` requests a new guest token, which starts a new guest. A
- *   token request or continuation already in flight when `revoke()` runs still resolves for its
- *   caller, but its token is not cached and does not reach the callbacks.
+ *   service. It calls `onRevoke`. The next `getAccessToken()` requests a new guest token, which
+ *   starts a new guest. A token request or continuation already in flight when `revoke()` runs
+ *   still resolves for its caller, because it started with a token that was valid when it was made.
+ *   Its token is never cached and never reaches the callbacks, so a late response cannot replace
+ *   the session that begins after `revoke()`.
  *
  * @example
  * ```ts
@@ -182,6 +192,7 @@ export function createGuestAuthAdapter(options: GuestAuthAdapterOptions): AuthAd
   const baseUrl = normalizeBaseUrl(options.scrtUrl);
   let cachedToken: string | undefined = options.initialToken;
   let pendingFetch: Promise<string> | undefined;
+  let pendingContinuation: Promise<string> | undefined;
   let lastEventId: string | undefined;
   // Bumped by `revoke()` so a request that was already in flight can tell it is now stale.
   let generation = 0;
@@ -254,7 +265,7 @@ export function createGuestAuthAdapter(options: GuestAuthAdapterOptions): AuthAd
     return pendingFetch;
   }
 
-  async function continuation(): Promise<string> {
+  async function runContinuation(): Promise<string> {
     const startedAt = generation;
     const token = await getAccessToken();
     const response = await requestJson<ContinuationAccessTokenResponse>(
@@ -272,11 +283,28 @@ export function createGuestAuthAdapter(options: GuestAuthAdapterOptions): AuthAd
     return response.accessToken;
   }
 
+  // Core refreshes from two independent places (an HTTP 401 and an SSE auth drop), so concurrent
+  // calls share one request instead of racing two continuations with the same bearer token.
+  function continuation(): Promise<string> {
+    if (!pendingContinuation) {
+      const request: Promise<string> = runContinuation().finally(() => {
+        // `revoke()` may already have replaced `pendingContinuation` with a newer request.
+        if (pendingContinuation === request) {
+          pendingContinuation = undefined;
+        }
+      });
+      pendingContinuation = request;
+    }
+    return pendingContinuation;
+  }
+
   function revoke(): Promise<void> {
     generation += 1;
     cachedToken = undefined;
     pendingFetch = undefined;
+    pendingContinuation = undefined;
     lastEventId = undefined;
+    logging.notify(CALLBACK_AREA, 'onRevoke', options.onRevoke);
     return Promise.resolve();
   }
 

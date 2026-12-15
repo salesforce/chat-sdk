@@ -70,10 +70,11 @@ export interface RestAuthAdapterOptions {
    * JSON body as `context`, as `{ context, captchaToken }`, and your backend must forward it as
    * `captchaToken` in its call to Salesforce. When it resolves to `undefined`, nothing is added.
    * It is neither called nor sent with `GET`/`HEAD` requests or when `fetchOptions.body` is
-   * overridden, for the same reasons `context` is not. When it throws or rejects, the token
-   * request is not sent and the error reaches the caller of `getAccessToken()`.
+   * overridden, for the same reasons `context` is not; the adapter logs a `warn` the first time it
+   * skips it. When it throws or rejects, the token request is not sent and the error reaches the
+   * caller of `getAccessToken()`.
    */
-  getCaptchaToken?: () => Promise<string | undefined> | string | undefined;
+  getCaptchaToken?: () => PromiseLike<string | undefined> | string | undefined;
   /**
    * Where the adapter reports a failure to build the request body (including a failing
    * `getCaptchaToken`, before that error is rethrown) or a throwing `onTokenRefresh`. When omitted,
@@ -99,6 +100,16 @@ async function postToBackend(
   return fetchImpl(endpoint, { ...fetchOptions, method, headers });
 }
 
+/** Whether the token request can carry the generated JSON body: not for `GET`/`HEAD`, and not when
+ * the caller set a body of their own (which wins). */
+function carriesGeneratedBody(fetchOptions: RequestInit | undefined): boolean {
+  const method = (fetchOptions?.method ?? 'POST').toUpperCase();
+  if (method === 'GET' || method === 'HEAD') {
+    return false;
+  }
+  return fetchOptions?.body === undefined || fetchOptions.body === null;
+}
+
 /**
  * Adds the JSON `{ context, captchaToken }` body to the token request; `captchaToken` is present
  * only when `getCaptchaToken` resolves to a value. A throw here is a caller error (for example a
@@ -111,12 +122,7 @@ async function withClientContext(
   getCaptchaToken: RestAuthAdapterOptions['getCaptchaToken'],
   logging: AdapterLogging,
 ): Promise<RequestInit | undefined> {
-  const method = (fetchOptions?.method ?? 'POST').toUpperCase();
-  if (method === 'GET' || method === 'HEAD') {
-    return fetchOptions;
-  }
-  // A body the caller set themselves wins; do not replace it.
-  if (fetchOptions?.body !== undefined && fetchOptions.body !== null) {
+  if (!carriesGeneratedBody(fetchOptions)) {
     return fetchOptions;
   }
   let captchaToken: string | undefined;
@@ -214,8 +220,8 @@ async function fetchAccessToken(
  *   sends a request there and rejects with an `ApiError` on a non-2xx status. The cache is
  *   already cleared by then.
  * - `continuation()` exists only when `continuationEndpoint` is set. It fetches a new token from
- *   that endpoint, replaces the cache, and returns the token. It rejects with an `ApiError` on a
- *   non-2xx status.
+ *   that endpoint, replaces the cache, and returns the token. Concurrent calls share one request.
+ *   It rejects with an `ApiError` on a non-2xx status.
  *
  * @example
  * ```ts
@@ -230,13 +236,30 @@ export function createRestAuthAdapter(options: RestAuthAdapterOptions): AuthAdap
   const logging = createAdapterLogging(options.logger);
   let cachedToken: string | undefined;
   let pendingFetch: Promise<string> | undefined;
+  let pendingContinuation: Promise<string> | undefined;
   let lastEventId: string | undefined;
+  let warnedCaptchaSkipped = false;
 
   async function getAccessToken(): Promise<string> {
     if (cachedToken) {
       return cachedToken;
     }
     if (!pendingFetch) {
+      if (
+        options.getCaptchaToken &&
+        !warnedCaptchaSkipped &&
+        !carriesGeneratedBody(options.fetchOptions)
+      ) {
+        // Warned here rather than at construction, where `setLogger` has not run yet.
+        warnedCaptchaSkipped = true;
+        logging.log({
+          level: 'warn',
+          area: 'adapterAuth.restAdapter.captcha',
+          message:
+            'getCaptchaToken is not called: the token request is a GET/HEAD or has its own body, ' +
+            'so no captchaToken is sent',
+        });
+      }
       pendingFetch = withClientContext(
         options.fetchOptions,
         options.context,
@@ -261,6 +284,7 @@ export function createRestAuthAdapter(options: RestAuthAdapterOptions): AuthAdap
 
   async function revoke(): Promise<void> {
     cachedToken = undefined;
+    pendingContinuation = undefined;
     lastEventId = undefined;
     if (!options.revokeEndpoint) {
       return;
@@ -286,7 +310,7 @@ export function createRestAuthAdapter(options: RestAuthAdapterOptions): AuthAdap
 
   if (options.continuationEndpoint) {
     const continuationEndpoint = options.continuationEndpoint;
-    adapter.continuation = async () => {
+    const runContinuation = async (): Promise<string> => {
       const { accessToken, lastEventId: seed } = await fetchAccessToken(
         continuationEndpoint,
         options.fetchOptions,
@@ -296,6 +320,19 @@ export function createRestAuthAdapter(options: RestAuthAdapterOptions): AuthAdap
       lastEventId = seed;
       logging.notify(CALLBACK_AREA, 'onTokenRefresh', options.onTokenRefresh, accessToken);
       return accessToken;
+    };
+    // Core refreshes from two independent places (an HTTP 401 and an SSE auth drop), so concurrent
+    // calls share one request.
+    adapter.continuation = () => {
+      if (!pendingContinuation) {
+        const request: Promise<string> = runContinuation().finally(() => {
+          if (pendingContinuation === request) {
+            pendingContinuation = undefined;
+          }
+        });
+        pendingContinuation = request;
+      }
+      return pendingContinuation;
     };
   }
 

@@ -51,9 +51,10 @@ export interface AuthAdapter {
 
   /**
    * Hands the adapter the client's {@link Logger} so its diagnostics land in the same place as the
-   * SDK's own. {@link ChatClient} calls it once while it is constructed. An adapter that was given
-   * its own logger explicitly should keep that one and ignore this call. Optional, so adapters
-   * that log nothing need not implement it.
+   * SDK's own. Each {@link ChatClient} calls it once while it is constructed, so when one adapter
+   * is shared by several clients, the last call wins. An adapter that was given its own logger
+   * explicitly should keep that one and ignore this call. Optional, so adapters that log nothing
+   * need not implement it.
    *
    * @param logger - The client's logger. It never throws.
    */

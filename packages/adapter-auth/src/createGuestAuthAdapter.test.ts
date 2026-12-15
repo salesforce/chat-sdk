@@ -255,6 +255,22 @@ describe('createGuestAuthAdapter', () => {
       expect(requestBody(1).captchaToken).toBe('captcha-2');
     });
 
+    it('handles an async rejection like a sync throw, and recovers on the next call', async () => {
+      fetchImpl.mockResolvedValue(jsonResponse(TOKEN_RESPONSE));
+      const failure = new Error('captcha unavailable');
+      const getCaptchaToken = vi
+        .fn<() => Promise<string>>()
+        .mockRejectedValueOnce(failure)
+        .mockResolvedValue('captcha-2');
+      const adapter = createGuestAuthAdapter({ ...BASE, getCaptchaToken, fetchImpl });
+
+      await expect(adapter.getAccessToken()).rejects.toBe(failure);
+      expect(fetchImpl).not.toHaveBeenCalled();
+
+      await expect(adapter.getAccessToken()).resolves.toBe('tok-1');
+      expect(requestBody().captchaToken).toBe('captcha-2');
+    });
+
     it('does not send a token request when it fails, and recovers on the next call', async () => {
       fetchImpl.mockResolvedValue(jsonResponse(TOKEN_RESPONSE));
       const failure = new Error('captcha unavailable');
@@ -332,6 +348,53 @@ describe('createGuestAuthAdapter', () => {
       expect((init.headers as Record<string, string>)['Authorization']).toBe('Bearer seeded');
     });
 
+    it('fetches a token first when there is none, then continues with it', async () => {
+      fetchImpl
+        .mockResolvedValueOnce(jsonResponse(TOKEN_RESPONSE))
+        .mockResolvedValueOnce(jsonResponse({ accessToken: 'tok-2', lastEventId: 'evt-2' }));
+      const adapter = createGuestAuthAdapter({ ...BASE, fetchImpl });
+
+      await expect(adapter.continuation?.()).resolves.toBe('tok-2');
+
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+      const [url] = fetchImpl.mock.calls[0] as [string, RequestInit];
+      expect(url).toContain('/authorization/unauthenticated/access-token');
+      const [, init] = fetchImpl.mock.calls[1] as [string, RequestInit];
+      expect((init.headers as Record<string, string>)['Authorization']).toBe('Bearer tok-1');
+    });
+
+    it('shares one request between concurrent calls, then allows a new one', async () => {
+      fetchImpl
+        .mockResolvedValueOnce(jsonResponse({ accessToken: 'tok-2', lastEventId: 'e2' }))
+        .mockResolvedValueOnce(jsonResponse({ accessToken: 'tok-3', lastEventId: 'e3' }));
+      const onTokenRefresh = vi.fn();
+      const adapter = createGuestAuthAdapter({
+        ...BASE,
+        initialToken: 'seeded',
+        onTokenRefresh,
+        fetchImpl,
+      });
+
+      const [a, b] = await Promise.all([adapter.continuation?.(), adapter.continuation?.()]);
+
+      expect([a, b]).toEqual(['tok-2', 'tok-2']);
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+      expect(onTokenRefresh).toHaveBeenCalledTimes(1);
+
+      await expect(adapter.continuation?.()).resolves.toBe('tok-3');
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+    });
+
+    it('allows a new request after a failed one', async () => {
+      fetchImpl
+        .mockResolvedValueOnce(new Response('', { status: 503 }))
+        .mockResolvedValueOnce(jsonResponse({ accessToken: 'tok-2' }));
+      const adapter = createGuestAuthAdapter({ ...BASE, initialToken: 'seeded', fetchImpl });
+
+      await expect(adapter.continuation?.()).rejects.toMatchObject({ status: 503 });
+      await expect(adapter.continuation?.()).resolves.toBe('tok-2');
+    });
+
     it('maps a non-2xx response to a thrown ApiError and keeps the current token', async () => {
       fetchImpl
         .mockResolvedValueOnce(jsonResponse(TOKEN_RESPONSE))
@@ -342,6 +405,28 @@ describe('createGuestAuthAdapter', () => {
 
       await expect(adapter.continuation?.()).rejects.toMatchObject({ status: 401 });
       await expect(adapter.getAccessToken()).resolves.toBe('tok-1');
+    });
+
+    it('rejects for an expired resumed token, and revoke() then starts a new guest', async () => {
+      fetchImpl
+        .mockResolvedValueOnce(new Response('', { status: 401 }))
+        .mockResolvedValueOnce(jsonResponse({ ...TOKEN_RESPONSE, accessToken: 'new-guest' }));
+      const onRevoke = vi.fn();
+      const adapter = createGuestAuthAdapter({
+        ...BASE,
+        initialToken: 'expired',
+        onRevoke,
+        fetchImpl,
+      });
+
+      // What core's recovery does: the continuation fails, then it revokes and asks for a token.
+      await expect(adapter.continuation?.()).rejects.toMatchObject({ status: 401 });
+      await adapter.revoke?.();
+
+      expect(onRevoke).toHaveBeenCalledTimes(1);
+      await expect(adapter.getAccessToken()).resolves.toBe('new-guest');
+      const [url] = fetchImpl.mock.calls[1] as [string, RequestInit];
+      expect(url).toContain('/authorization/unauthenticated/access-token');
     });
   });
 
@@ -421,6 +506,49 @@ describe('createGuestAuthAdapter', () => {
     });
   });
 
+  describe('onRevoke', () => {
+    it('is called by revoke(), once per call', async () => {
+      const onRevoke = vi.fn();
+      const adapter = createGuestAuthAdapter({
+        ...BASE,
+        initialToken: 'seeded',
+        onRevoke,
+        fetchImpl,
+      });
+
+      await adapter.revoke?.();
+
+      expect(onRevoke).toHaveBeenCalledTimes(1);
+      expect(fetchImpl).not.toHaveBeenCalled();
+    });
+
+    it('logs and ignores an error it throws, and still clears the token', async () => {
+      fetchImpl.mockResolvedValue(jsonResponse({ ...TOKEN_RESPONSE, accessToken: 'tok-2' }));
+      const failure = new Error('storage unavailable');
+      const log = vi.fn();
+      const adapter = createGuestAuthAdapter({
+        ...BASE,
+        initialToken: 'seeded',
+        onRevoke: () => {
+          throw failure;
+        },
+        logger: { log },
+        fetchImpl,
+      });
+
+      await expect(adapter.revoke?.()).resolves.toBeUndefined();
+
+      expect(log).toHaveBeenCalledWith(
+        expect.objectContaining({
+          level: 'warn',
+          area: 'adapterAuth.guestAdapter.callback',
+          error: failure,
+        }),
+      );
+      await expect(adapter.getAccessToken()).resolves.toBe('tok-2');
+    });
+  });
+
   describe('revoke() while a request is in flight', () => {
     function deferred(): { promise: Promise<Response>; resolve: (r: Response) => void } {
       let resolve!: (r: Response) => void;
@@ -468,6 +596,49 @@ describe('createGuestAuthAdapter', () => {
       expect(fetchImpl).toHaveBeenCalledTimes(2);
       await expect(adapter.getAccessToken()).resolves.toBe('tok-2');
       expect(fetchImpl).toHaveBeenCalledTimes(2);
+    });
+
+    it('keeps the newer request when the stale one rejects after revoke()', async () => {
+      let rejectFirst!: (error: Error) => void;
+      const first = new Promise<Response>((_, reject) => {
+        rejectFirst = reject;
+      });
+      const second = deferred();
+      fetchImpl.mockReturnValueOnce(first).mockReturnValueOnce(second.promise);
+      const adapter = createGuestAuthAdapter({ ...BASE, fetchImpl });
+
+      const stale = adapter.getAccessToken();
+      await Promise.resolve();
+      await adapter.revoke?.();
+      const fresh = adapter.getAccessToken();
+      rejectFirst(new Error('network down'));
+      await expect(stale).rejects.toThrow('network down');
+
+      // The stale request's cleanup must not clear the newer request, so this call joins it.
+      const joined = adapter.getAccessToken();
+      second.resolve(jsonResponse({ ...TOKEN_RESPONSE, accessToken: 'tok-2' }));
+
+      await expect(fresh).resolves.toBe('tok-2');
+      await expect(joined).resolves.toBe('tok-2');
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+    });
+
+    it('starts a new continuation for a call made after revoke() instead of joining the stale one', async () => {
+      const stale = deferred();
+      fetchImpl
+        .mockReturnValueOnce(stale.promise)
+        .mockResolvedValueOnce(jsonResponse({ accessToken: 'tok-fresh-guest' }))
+        .mockResolvedValueOnce(jsonResponse({ accessToken: 'tok-continued' }));
+      const adapter = createGuestAuthAdapter({ ...BASE, initialToken: 'seeded', fetchImpl });
+
+      const pending = adapter.continuation?.();
+      await Promise.resolve();
+      await adapter.revoke?.();
+      const next = adapter.continuation?.();
+      stale.resolve(jsonResponse({ accessToken: 'tok-stale' }));
+
+      await expect(pending).resolves.toBe('tok-stale');
+      await expect(next).resolves.toBe('tok-continued');
     });
 
     it('does not cache a continuation token that arrives after revoke()', async () => {

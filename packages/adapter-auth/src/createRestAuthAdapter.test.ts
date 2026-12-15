@@ -277,6 +277,61 @@ describe('createRestAuthAdapter', () => {
       expect(String(init.body ?? '')).not.toContain('captcha');
     });
 
+    it('warns once, on the first token request, that it is skipped for a GET', async () => {
+      fetchImpl.mockImplementation(() => Promise.resolve(jsonResponse({ accessToken: 'tok-1' })));
+      const log = vi.fn();
+      const adapter = createRestAuthAdapter({
+        tokenEndpoint,
+        fetchOptions: { method: 'GET' },
+        getCaptchaToken: () => 'captcha-1',
+        logger: { log },
+        fetchImpl,
+      });
+      expect(log).not.toHaveBeenCalled();
+
+      await adapter.getAccessToken();
+      await adapter.revoke?.();
+      await adapter.getAccessToken();
+
+      expect(log).toHaveBeenCalledTimes(1);
+      expect(log).toHaveBeenCalledWith(
+        expect.objectContaining({ level: 'warn', area: 'adapterAuth.restAdapter.captcha' }),
+      );
+    });
+
+    it('does not warn when the CAPTCHA token is sent, or when none is configured', async () => {
+      fetchImpl.mockImplementation(() => Promise.resolve(jsonResponse({ accessToken: 'tok-1' })));
+      const log = vi.fn();
+      await createRestAuthAdapter({
+        tokenEndpoint,
+        getCaptchaToken: () => 'captcha-1',
+        logger: { log },
+        fetchImpl,
+      }).getAccessToken();
+      await createRestAuthAdapter({
+        tokenEndpoint,
+        fetchOptions: { method: 'GET' },
+        logger: { log },
+        fetchImpl,
+      }).getAccessToken();
+
+      expect(log).not.toHaveBeenCalled();
+    });
+
+    it('accepts a thenable that is not a Promise, such as grecaptcha.execute()', async () => {
+      fetchImpl.mockResolvedValue(jsonResponse({ accessToken: 'tok-1' }));
+      const thenable: PromiseLike<string> = {
+        then: (onFulfilled) => Promise.resolve('captcha-1').then(onFulfilled),
+      };
+      await createRestAuthAdapter({
+        tokenEndpoint,
+        getCaptchaToken: () => thenable,
+        fetchImpl,
+      }).getAccessToken();
+
+      expect(sentBody().captchaToken).toBe('captcha-1');
+    });
+
     it('rejects with the original error and sends nothing when it throws', async () => {
       const failure = new Error('captcha unavailable');
       const logger = { log: vi.fn() };
@@ -458,6 +513,23 @@ describe('createRestAuthAdapter', () => {
 
     expect(adopted).toHaveBeenCalledTimes(1);
     expect(own).toHaveBeenCalledTimes(1);
+  });
+
+  it('shares one continuation request between concurrent calls', async () => {
+    fetchImpl.mockResolvedValue(jsonResponse({ accessToken: 'tok-2' }));
+    const onTokenRefresh = vi.fn();
+    const adapter = createRestAuthAdapter({
+      tokenEndpoint: 'https://backend.example.com/token',
+      continuationEndpoint: 'https://backend.example.com/continuation',
+      onTokenRefresh,
+      fetchImpl,
+    });
+
+    const [a, b] = await Promise.all([adapter.continuation?.(), adapter.continuation?.()]);
+
+    expect([a, b]).toEqual(['tok-2', 'tok-2']);
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
+    expect(onTokenRefresh).toHaveBeenCalledTimes(1);
   });
 
   it('maps a non-2xx tokenEndpoint response to a thrown ApiError, not a raw string', async () => {

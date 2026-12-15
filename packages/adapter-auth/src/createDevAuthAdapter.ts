@@ -27,17 +27,21 @@ export const DEFAULT_CAPABILITIES_VERSION = '65';
  * real anonymous visitor gets — never gate anything sensitive behind it.
  */
 export interface UnauthenticatedDevAuthAdapterOptions {
+  /** Selects this mode. */
   mode: 'unauthenticated';
   /**
-   * SCRT2 host, e.g. `"xyz.my.salesforce-scrt.com"` (with or without `https://`), matching
-   * {@link import('@salesforce/chat-sdk-core').HttpClientOptions.scrtUrl}. An explicit
-   * `http://` prefix is preserved as-is (e.g. to target a local plaintext dev/mock server)
-   * instead of being upgraded to `https://`.
+   * Messaging service host, e.g. `"xyz.my.salesforce-scrt.com"` (with or without `https://`),
+   * matching {@link @salesforce/chat-sdk-core!HttpClientOptions.scrtUrl}. An explicit `http://`
+   * prefix is preserved as-is (e.g. to target a local plaintext dev/mock server) instead of being
+   * upgraded to `https://`.
    */
   scrtUrl: string;
+  /** 15-character Salesforce org ID; sent as `orgId` in the token request. */
   orgId: string;
+  /** Embedded Service deployment API name; sent as `esDeveloperName` in the token request. */
   esDeveloperName: string;
-  /** Defaults to {@link DEFAULT_CAPABILITIES_VERSION} if omitted; see {@link import('@salesforce/chat-sdk-types').BaseAuthorizationRequest.capabilitiesVersion}. */
+  /** Defaults to {@link DEFAULT_CAPABILITIES_VERSION} if omitted; see
+   * {@link @salesforce/chat-sdk-types!BaseAuthorizationRequest.capabilitiesVersion}. */
   capabilitiesVersion?: string;
   /** Defaults to `'Web'` if omitted; the live service rejects a token request without it. */
   platform?: Platform;
@@ -64,7 +68,10 @@ export interface UnauthenticatedDevAuthAdapterOptions {
  * you've separately obtained a token from) without wiring real JWT signing.
  */
 export interface StaticDevAuthAdapterOptions {
+  /** Selects this mode. */
   mode: 'staticToken';
+  /** The token that `getAccessToken()` always returns. The adapter has no other methods. A token
+   * in client code is visible to every visitor, so use a short-lived one for local work only. */
   staticToken: string;
 }
 
@@ -75,6 +82,10 @@ export interface DevAuthAdapterCommonOptions {
   logger?: Logger;
 }
 
+/**
+ * Options for {@link createDevAuthAdapter}: the {@link DevAuthAdapterCommonOptions} plus the
+ * options of one mode. Narrow on `mode`.
+ */
 export type DevAuthAdapterOptions = DevAuthAdapterCommonOptions &
   (UnauthenticatedDevAuthAdapterOptions | StaticDevAuthAdapterOptions);
 
@@ -132,7 +143,7 @@ async function requestNoContent(
  *
  * - `'unauthenticated'`: calls Salesforce's unauthenticated access-token endpoint directly from
  *   the client (no backend involved) — matches how a real anonymous/guest end user authenticates,
- *   so it's safe to point at a real org, but see the security note above.
+ *   so it can target a real org, but only for local work: see the security note above.
  * - `'staticToken'`: skips the network and always returns a token you supply yourself, e.g. one
  *   copy-pasted from a mock server or a manually-run `authorization/authenticated/access-token`
  *   call — lets you exercise the authenticated-user flow's request/response shapes locally
@@ -143,6 +154,31 @@ async function requestNoContent(
  * so it will eventually be rejected once it expires or the mock server session resets). Logs a
  * `warn` record on construction (to the console unless `options.logger` says otherwise) as a
  * belt-and-suspenders reminder.
+ *
+ * @param options - The mode and its settings, plus an optional logger.
+ * @returns An `AuthAdapter`. In `'staticToken'` mode it has only `getAccessToken()`, which always
+ * resolves to `staticToken`. In `'unauthenticated'` mode its methods behave as follows.
+ * - `getAccessToken()` returns the cached token (seeded by `initialToken`), or requests one from
+ *   the unauthenticated endpoint. Concurrent calls share one request.
+ * - `getLastEventId()` returns the `lastEventId` of the latest token response, or `undefined`.
+ * - `continuation()` gets a token if there is none, then calls the continuation endpoint with it,
+ *   and replaces the cache with the new token.
+ * - `revoke()` clears the cache and sends a `DELETE` request for the cached token. It does
+ *   nothing when no token is cached.
+ *
+ * @throws An `ApiError` from `getAccessToken()`, `continuation()`, or `revoke()` in
+ * `'unauthenticated'` mode when the service answers with a non-2xx status.
+ *
+ * @example
+ * ```ts
+ * // Local development only.
+ * const authAdapter = createDevAuthAdapter({
+ *   mode: 'unauthenticated',
+ *   scrtUrl: 'xyz.my.salesforce-scrt.com',
+ *   orgId: '00D000000000000',
+ *   esDeveloperName: 'My_Deployment',
+ * });
+ * ```
  */
 export function createDevAuthAdapter(options: DevAuthAdapterOptions): AuthAdapter {
   (options.logger ?? createConsoleLogger()).log({

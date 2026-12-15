@@ -16,6 +16,9 @@ const BUILT_IN_EVENT_NAMES = [...new Set(Object.values(ENTRY_TYPE_TO_SSE_EVENT_N
  * replacing the default {@link normalizeSseEnvelope} for that name. Returning `undefined` (or an
  * empty array) dispatches nothing. A thrown error is logged and the frame dropped; later frames
  * are unaffected.
+ *
+ * @param envelope - The parsed SSE frame.
+ * @returns The event or events to dispatch, or `undefined` for none.
  */
 export type SseEventHandler = (
   envelope: SseEnvelope,

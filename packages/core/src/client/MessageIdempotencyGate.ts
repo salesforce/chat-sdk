@@ -3,7 +3,13 @@ import type { DomainEvent } from '../events/DomainEvent';
 /** How many recent `(conversationId, abstractMessage.id)` keys are remembered. */
 const DEFAULT_MAX_SEEN_MESSAGES = 2000;
 
+/**
+ * Options for {@link MessageIdempotencyGate}.
+ *
+ * @internal
+ */
 export interface MessageIdempotencyGateOptions {
+  /** How many recent message keys to remember. Default 2000. */
   maxSeenMessages?: number;
 }
 
@@ -28,12 +34,15 @@ export interface MessageIdempotencyGateOptions {
  * Only `message` events with a non-empty `abstractMessage.id` are gated; everything else passes.
  * Memory is bounded to the most recent keys (oldest evicted first). `auth:sessionDiscarded` resets
  * the set, like the rest of the client's per-session bookkeeping.
+ *
+ * @internal Used by `ChatClient`.
  */
 export class MessageIdempotencyGate {
   private readonly maxSeenMessages: number;
   /** Insertion-ordered, so the oldest key is evicted first once over the bound. */
   private readonly seen = new Set<string>();
 
+  /** @param options - Optional bound on how many message keys are remembered. */
   constructor(options: MessageIdempotencyGateOptions = {}) {
     this.maxSeenMessages = options.maxSeenMessages ?? DEFAULT_MAX_SEEN_MESSAGES;
   }

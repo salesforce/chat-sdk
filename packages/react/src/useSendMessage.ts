@@ -3,13 +3,33 @@ import type { OutboundMessage, Uuid } from '@salesforce/chat-sdk-types';
 import { useChatClient } from './useChatClient';
 import { useChatState } from './useChatState';
 
+/** The value returned by {@link useSendMessage}. */
 export interface UseSendMessageResult {
-  /** Sends a plain-text message to `conversationId` (defaults to the current conversation
-   * tracked by the active `StateAdapter`; throws if there isn't one yet — create a conversation
-   * first via `client.conversations.create(...)`). */
+  /**
+   * Sends a plain-text message to `conversationId` (defaults to the current conversation
+   * tracked by the active `StateAdapter`; rejects if there isn't one yet — start a conversation
+   * first, for example with `useConversationLifecycle` or `client.conversations.create(...)`,
+   * which both set it).
+   *
+   * @param text - The message text. It is sent as is; no trimming is applied.
+   * @param conversationId - Target conversation. Defaults to the current conversation.
+   * @returns A promise that resolves when `client.messages.send` resolves.
+   * @throws Error (as a rejected promise) when no conversation id is available, or when the send
+   * fails. A non-`Error` rejection is wrapped in an `Error`. The same error is also stored in
+   * `error`.
+   */
   sendMessage: (text: string, conversationId?: Uuid) => Promise<void>;
-  /** Richer escape hatch for message shapes beyond plain text (e.g. choices/form responses) —
-   * passes `message` straight through to `MessagesFacade.send`. */
+  /**
+   * Richer escape hatch for message shapes beyond plain text (e.g. choices/form responses) —
+   * passes `message` straight through to `MessagesFacade.send`.
+   *
+   * @param message - The outbound message to send.
+   * @param conversationId - Target conversation. Defaults to the current conversation.
+   * @returns A promise that resolves when `client.messages.send` resolves.
+   * @throws Error (as a rejected promise) when no conversation id is available, or when the send
+   * fails. A non-`Error` rejection is wrapped in an `Error`. The same error is also stored in
+   * `error`.
+   */
   sendOutboundMessage: (message: OutboundMessage, conversationId?: Uuid) => Promise<void>;
   /** `true` while a send is in flight. */
   sending: boolean;
@@ -21,8 +41,20 @@ function generateMessageId(): Uuid {
   return crypto.randomUUID();
 }
 
-/** Thin wrapper over `client.messages.send` that resolves the current conversation id from the
- * active `StateAdapter` snapshot and tracks minimal `sending`/`error` convenience state. */
+/**
+ * Thin wrapper over `client.messages.send` that resolves the current conversation id from the
+ * active `StateAdapter` snapshot and tracks minimal `sending`/`error` convenience state.
+ *
+ * @returns A {@link UseSendMessageResult} with `sendMessage`, `sendOutboundMessage`, `sending`,
+ * and `error`.
+ * @throws Error if called outside a `ChatProvider`.
+ *
+ * @example
+ * ```tsx
+ * const { sendMessage, sending, error } = useSendMessage();
+ * await sendMessage('Hello');
+ * ```
+ */
 export function useSendMessage(): UseSendMessageResult {
   const client = useChatClient();
   const { conversationId: currentConversationId } = useChatState();

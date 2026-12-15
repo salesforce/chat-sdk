@@ -14,7 +14,13 @@ const DEFAULT_MAX_SEEN_ENTRIES = 2000;
  * entries is not expected for a chat conversation. */
 const BACKFILL_PAGE_SIZE = 100;
 
+/**
+ * Options for {@link ReconnectBackfill}.
+ *
+ * @internal
+ */
 export interface ReconnectBackfillOptions {
+  /** Fetches the newest entries of a conversation over REST. */
   listEntries: (
     conversationId: ConversationId,
     query: ListConversationEntriesQuery,
@@ -29,6 +35,7 @@ export interface ReconnectBackfillOptions {
     conversationId: ConversationId,
     entry: MessagingConversationEntry,
   ) => readonly DomainEvent[];
+  /** How many recent entry identifiers to remember for de-duplication. Default 2000. */
   maxSeenEntries?: number;
 }
 
@@ -53,6 +60,8 @@ function entryIdentifierOf(event: DomainEvent): string | undefined {
  * both paths: {@link acceptLive} drops SSE events whose entry was already delivered (replayed
  * frames, including streaming tokens, or an entry a backfill got to first), and {@link run} skips
  * entries the live stream already delivered.
+ *
+ * @internal Used by `ChatClient`.
  */
 export class ReconnectBackfill {
   private readonly options: ReconnectBackfillOptions;
@@ -62,6 +71,7 @@ export class ReconnectBackfill {
   private readonly seenEntries = new Set<string>();
   private readonly conversationIds = new Set<ConversationId>();
 
+  /** @param options - The REST fetch, the dispatch hook, and optional bounds. */
   constructor(options: ReconnectBackfillOptions) {
     this.options = options;
     this.maxSeenEntries = options.maxSeenEntries ?? DEFAULT_MAX_SEEN_ENTRIES;

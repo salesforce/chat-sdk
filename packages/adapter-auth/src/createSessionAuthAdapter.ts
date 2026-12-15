@@ -4,10 +4,10 @@ import { ApiError } from '@salesforce/chat-sdk-core';
 /** Subset of `fetch` used internally; mirrors the seam in `createRestAuthAdapter` so tests can inject a fake. */
 type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
 
-/** Default `capabilitiesVersion` sent to `/miaw/auth/accesstoken`, matching ECv2's `miawLibrary/constants.ts`. */
+/** Default `capabilitiesVersion` sent to `/miaw/auth/accesstoken`. */
 export const DEFAULT_SESSION_CAPABILITIES_VERSION = '262';
 
-/** Default `clientName` query value, matching ECv2's `CLIENT_NAME.WEB_V2`. */
+/** Default `clientName` query value. */
 export const DEFAULT_SESSION_CLIENT_NAME = 'Web_v2';
 
 /**
@@ -15,19 +15,24 @@ export const DEFAULT_SESSION_CLIENT_NAME = 'Web_v2';
  * `data.accessToken` are required; `data.lastEventId` seeds the first SSE connection when present.
  */
 export interface SessionAuthAccessTokenResponse {
+  /** Whether the exchange succeeded. The adapter throws when this is falsy. */
   success: boolean;
+  /** The token payload. */
   data: {
+    /** Bearer token for later API calls. */
     accessToken: string;
+    /** Seed value for the first SSE connection's `Last-Event-Id` header. */
     lastEventId?: string;
   };
 }
 
+/** Options for {@link createSessionAuthAdapter}. Only `developerName` is required. */
 export interface SessionAuthAdapterOptions {
   /**
-   * Salesforce `myDomain` base URL, e.g. `https://example.my.salesforce.com`. Omit (or pass an empty
-   * string) when the adapter runs in an iframe served from the same origin as the domain, which is
-   * how the ESW/ECv2 embed is deployed; the request then goes to a relative path and rides on the
-   * session cookie. The exchange never happens cross-origin in the supported deployments.
+   * Salesforce `myDomain` base URL, e.g. `https://example.my.salesforce.com`. Omit (or pass an
+   * empty string) when the adapter runs in an iframe served from the same origin as the domain;
+   * the request then goes to a relative path and rides on the session cookie. The exchange never
+   * happens cross-origin in the supported deployments.
    */
   myDomainUrl?: string;
   /** `EmbeddedServiceConfig.DeveloperName` of the MIAW deployment; sent as `developerName`. */
@@ -39,7 +44,7 @@ export interface SessionAuthAdapterOptions {
   /**
    * Optional bearer session token. When it resolves to a non-empty string it is sent as
    * `Authorization: Bearer <token>`; when it resolves to `undefined` the request relies on the
-   * same-origin session cookie alone, which is the ECv2 iframe behavior.
+   * same-origin session cookie alone.
    */
   getSessionToken?: () => Promise<string | undefined> | string | undefined;
   /** Extra `RequestInit` merged into every request (e.g. `credentials`). `method` defaults to `GET`. */
@@ -93,7 +98,7 @@ async function fetchSessionAccessToken(
 }
 
 /**
- * `AuthAdapter` for the ECv2 `/miaw/auth/accesstoken` session exchange. The exchange is a plain
+ * `AuthAdapter` for the `/miaw/auth/accesstoken` session exchange. The exchange is a plain
  * `GET` with the session cookie (plus an optional bearer token) and returns a `{ success, data }`
  * envelope; this adapter unwraps it into the token and `lastEventId` the transport needs.
  *
@@ -101,6 +106,24 @@ async function fetchSessionAccessToken(
  * callers share the in-flight request, and later calls return the cached token until `revoke()`
  * clears it. `continuation()` re-runs the exchange and replaces the cache, so a 401 recovery path
  * can refresh the token without a host round-trip.
+ *
+ * @param options - The deployment name, plus optional domain, client, and fetch settings.
+ * @returns An `AuthAdapter`. Its methods behave as follows.
+ * - `getAccessToken()` returns the cached token, or runs the exchange. Concurrent calls share one
+ *   request.
+ * - `getLastEventId()` returns the `lastEventId` of the latest exchange, or `undefined`.
+ * - `revoke()` clears the cached token and `lastEventId`. It makes no network call.
+ * - `continuation()` runs the exchange again, replaces the cache, and returns the new token.
+ *
+ * @throws An `ApiError` from `getAccessToken()` or `continuation()` when the endpoint answers
+ * with a non-2xx status.
+ * @throws An `Error` from `getAccessToken()` or `continuation()` when the response lacks
+ * `success` or `data.accessToken`.
+ *
+ * @example
+ * ```ts
+ * const authAdapter = createSessionAuthAdapter({ developerName: 'My_Deployment' });
+ * ```
  */
 export function createSessionAuthAdapter(options: SessionAuthAdapterOptions): AuthAdapter {
   const fetchImpl = options.fetchImpl ?? ((url, init) => fetch(url, init));

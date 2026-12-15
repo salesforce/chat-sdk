@@ -1,16 +1,25 @@
 /**
- * Source of truth for bearer tokens used by both the REST {@link import('../http/HttpClient').HttpClient}
- * and the {@link import('../transport/sse/SseClient').SseClient}. Concrete implementations
+ * Source of truth for bearer tokens used by both the REST {@link HttpClient}
+ * and the {@link SseClient}. Concrete implementations
  * (e.g. one backed by `generateAccessTokenForUnauthenticatedUser`/localStorage, or one that
  * delegates to a customer's own identity provider) live in a separate `adapter-auth` package —
  * this interface is the contract that package implements against, so it's kept intentionally
  * minimal and free of any implementation detail (storage, refresh scheduling, etc).
+ *
+ * @example
+ * ```ts
+ * const auth: AuthAdapter = {
+ *   getAccessToken: async () => myIdentityProvider.currentToken(),
+ * };
+ * ```
  */
 export interface AuthAdapter {
   /**
    * Resolves the bearer token to send as `Authorization: Bearer <token>`. May be called on
    * every request (implementations are expected to cache/refresh internally); must reject if no
    * token can be produced.
+   *
+   * @returns The bearer token.
    */
   getAccessToken(): Promise<string>;
 

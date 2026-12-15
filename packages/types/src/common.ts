@@ -13,6 +13,7 @@ export type EpochMillis = number;
 /** A locale string such as `"en_US"`. */
 export type LocaleString = string;
 
+/** A JSON scalar: a string, a number, a boolean, or `null`. */
 export type JsonPrimitive = string | number | boolean | null;
 
 /**

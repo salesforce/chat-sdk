@@ -36,13 +36,21 @@ export interface InstanceCoordinator {
 
 /** Default coordinator: a single instance. No relay, no peers, and every claim is won. */
 export class NoopInstanceCoordinator implements InstanceCoordinator {
+  /** Always resolves `false`: there are no other instances. */
   hasOtherInstances(): Promise<boolean> {
     return Promise.resolve(false);
   }
 
+  /**
+   * Always wins the claim.
+   *
+   * @param candidateConversationId - The conversation id this instance proposes.
+   * @returns `candidateConversationId`, unchanged.
+   */
   claim(candidateConversationId: string): Promise<string> {
     return Promise.resolve(candidateConversationId);
   }
 
+  /** Does nothing: there are no resources to release. */
   close(): void {}
 }

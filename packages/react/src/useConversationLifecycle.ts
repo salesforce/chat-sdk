@@ -6,6 +6,10 @@ import type {
 } from '@salesforce/chat-sdk-core';
 import { useChatClient } from './useChatClient';
 
+/**
+ * Options for {@link useConversationLifecycle}: every `ConversationLifecycleControllerOptions`
+ * field except `client` (taken from the nearest `ChatProvider`), plus `isOpen`.
+ */
 export type UseConversationLifecycleOptions = Omit<
   ConversationLifecycleControllerOptions,
   'client'
@@ -15,6 +19,10 @@ export type UseConversationLifecycleOptions = Omit<
   isOpen: boolean;
 };
 
+/**
+ * The value returned by {@link useConversationLifecycle}: the controller snapshot (`status`,
+ * `conversationId`, `error`, `resume`) plus two actions.
+ */
 export interface ConversationLifecycle extends ConversationLifecycleSnapshot {
   /** Bootstraps or restarts the conversation. Needed to restart while already open, e.g. from a
    * "Start new conversation" button after `status` becomes `'ended'`. */
@@ -32,7 +40,18 @@ export interface ConversationLifecycle extends ConversationLifecycleSnapshot {
  * `continuity`, `stateAdapter`, `storage`, `resume`, `createParams`, `conversationId` and
  * `deferCreate` are read once, when the controller is created, so pass stable instances
  * (module-level or memoized). `requestOpen` alone may change between renders: the latest one is
- * always used.
+ * always used. A new controller is created only when the client changes.
+ *
+ * @param options - See {@link UseConversationLifecycleOptions}.
+ * @returns The current {@link ConversationLifecycle} snapshot and its `startConversation` and
+ * `releaseCreate` actions. The caller re-renders when the snapshot changes.
+ * @throws Error if called outside a `ChatProvider`.
+ *
+ * @example
+ * ```tsx
+ * // Render under <ChatProvider client={client} autoConnect={false}>.
+ * const { status, startConversation } = useConversationLifecycle({ isOpen });
+ * ```
  */
 export function useConversationLifecycle(
   options: UseConversationLifecycleOptions,

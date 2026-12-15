@@ -19,9 +19,14 @@ export type OpenEventType = DomainEventType | (string & {});
  * registered this way can call back into `conversations`/`messages`/etc. or re-register more
  * listeners via `addEventListener`. */
 export interface ListenerApi<TClient> {
+  /** The client that owns the registry the listener is registered on. */
   client: TClient;
 }
 
+/**
+ * A function called with each matching event and a {@link ListenerApi}. A listener that throws
+ * does not stop other listeners: the registry reports the error and goes on.
+ */
 export type Listener<TClient, TEvent = DomainEvent> = (
   event: TEvent,
   api: ListenerApi<TClient>,
@@ -49,12 +54,18 @@ function matches(matchCriteria: MatchCriteria, event: DomainEvent): boolean {
  * remaining listeners. This mirrors how DOM `EventTarget` isolates listeners and avoids one
  * misbehaving consumer (e.g. a `stateAdapter`) silently starving every other subscriber (e.g. UI
  * bindings) of subsequent events.
+ *
+ * `ChatClient` owns one registry. Use `client.addEventListener` rather than creating your own.
  */
 export class ListenerRegistry<TClient> {
   private readonly registrations = new Set<Registration<TClient>>();
   private readonly getClient: () => TClient;
   private readonly onListenerError: (error: unknown, event: DomainEvent) => void;
 
+  /**
+   * @param getClient - Returns the client passed to each listener as `api.client`.
+   * @param onListenerError - Called with the error and the event when a listener throws.
+   */
   constructor(
     getClient: () => TClient,
     onListenerError: (error: unknown, event: DomainEvent) => void = () => {
@@ -65,7 +76,23 @@ export class ListenerRegistry<TClient> {
     this.onListenerError = onListenerError;
   }
 
-  /** Registers `listener` for events matching `matchCriteria`; returns an unsubscribe function. */
+  /**
+   * Registers `listener` for events matching `matchCriteria`.
+   *
+   * @param matchCriteria - An event type, `{ type }`, or `{ predicate }`.
+   * @param listener - Called with each matching event.
+   * @returns A function that removes the registration.
+   *
+   * @example
+   * ```ts
+   * const off = registry.addEventListener('message', (event) => {
+   *   if (event.type === 'message') {
+   *     console.log(event.payload);
+   *   }
+   * });
+   * off();
+   * ```
+   */
   addEventListener(matchCriteria: MatchCriteria, listener: Listener<TClient>): () => void {
     const registration: Registration<TClient> = { matchCriteria, listener };
     this.registrations.add(registration);
@@ -74,7 +101,12 @@ export class ListenerRegistry<TClient> {
     };
   }
 
-  /** Invokes every matching listener with `event`, isolating thrown errors per-listener. */
+  /**
+   * Calls every matching listener with `event`, in registration order. A listener that throws is
+   * reported to `onListenerError` and the remaining listeners still run.
+   *
+   * @param event - The event to deliver.
+   */
   dispatch(event: DomainEvent): void {
     const client = this.getClient();
     // Snapshot before iterating so a listener that unsubscribes/subscribes mid-dispatch doesn't

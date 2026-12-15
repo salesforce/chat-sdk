@@ -26,58 +26,75 @@ import type { OperationRetry } from './retry';
  * additional ones of their own (see {@link PluginOperationSpec}) rather than widening this map.
  */
 export interface OperationMap {
+  /** Gets a token for an authenticated user. */
   authenticatedAccessToken: {
     request: AuthenticatedAccessTokenRequest;
     response: AccessTokenResponse;
   };
+  /** Gets a token for an unauthenticated user. */
   unauthenticatedAccessToken: {
     request: UnauthenticatedAccessTokenRequest;
     response: AccessTokenResponse;
   };
+  /** Revokes the current token. */
   revokeAccessToken: { request: void; response: void };
+  /** Exchanges the current token for a continuation token. */
   continuationAccessToken: { request: void; response: ContinuationAccessTokenResponse };
+  /** Starts a conversation. */
   createConversation: { request: CreateConversationRequest; response: void };
+  /** Sends a typing indicator entry. */
   addTypingIndicator: {
     request: { conversationId: ConversationId; request: AddTypingIndicatorRequest };
     response: void;
   };
+  /** Sends a message. */
   sendMessage: {
     request: { conversationId: ConversationId; request: SendMessageRequest };
     response: SendMessageResponse;
   };
+  /** Sends a file as a multipart request. */
   sendFile: {
     request: { conversationId: ConversationId; request: SendFileRequest; fileData: Blob };
     response: SendMessageResponse;
   };
+  /** Acknowledges conversation entries. */
   acknowledgeEntries: {
     request: { conversationId: ConversationId; request: AcknowledgeEntriesRequest };
     response: void;
   };
+  /** Closes a conversation. */
   closeConversation: {
     request: { conversationId: ConversationId; query: EsDeveloperNameQuery };
     response: void;
   };
+  /** Gets the routing status of a conversation. */
   getRoutingStatus: {
     request: { conversationId: ConversationId };
     response: ConversationRoutingStatusResponse;
   };
+  /** Ends the messaging session of a conversation. */
   endSession: {
     request: { conversationId: ConversationId; query: EsDeveloperNameQuery };
     response: void;
   };
+  /** Lists conversations. */
   listConversations: {
     request: { query?: ListConversationsQuery };
     response: ListConversationsResponse;
   };
+  /** Lists the entries of a conversation. */
   listConversationEntries: {
     request: { conversationId: ConversationId; query?: ListConversationEntriesQuery };
     response: ListConversationEntriesResponse;
   };
+  /** Downloads the transcript of a conversation. */
   getTranscript: {
     request: { conversationId: ConversationId; query: EsDeveloperNameQuery };
     response: Blob;
   };
+  /** Registers a device for push notifications. */
   registerDevice: { request: RegisterDeviceForPushNotificationsRequest; response: void };
+  /** Removes the push notification registration. */
   unregisterDevice: { request: void; response: void };
 }
 
@@ -90,15 +107,19 @@ export type OperationName = keyof OperationMap;
  * (`Authorization: Bearer ...`) is added by the shared request path, never by the spec.
  */
 export interface WireRequest {
+  /** HTTP method, for example `GET` or `POST`. */
   method: string;
+  /** Path relative to the API base path. */
   path: string;
   /** Replaces the default API base path (same host). Must start with `/`. */
   basePath?: string;
+  /** Query-string parameters. Entries with an `undefined` value are left out. */
   query?: object;
   /** JSON-serialized, sets `Content-Type: application/json`. */
   body?: object;
   /** Sent as multipart; takes precedence over `body`. */
   formData?: FormData;
+  /** Extra request headers. `Authorization` is set by the client when `requiresAuth` is on. */
   headers?: Record<string, string>;
   /** Defaults to `true`; only token-generation operations send no bearer token. */
   requiresAuth?: boolean;
@@ -119,6 +140,12 @@ export interface OperationSpec<K extends OperationName> {
    * methods (GET/PUT/DELETE) are retried and POST (e.g. `sendMessage`) is not. `true` opts a
    * non-idempotent operation in, `false` opts out, an object also sets attempts/statuses. */
   retry?: OperationRetry;
+  /**
+   * Turns the operation's request into the HTTP request to send.
+   *
+   * @param request - The request passed to the operation.
+   * @returns The HTTP request.
+   */
   build(request: OperationMap[K]['request']): WireRequest;
   /** Defaults to the operation's standard decoding (JSON, empty, or `Blob`; see the built-in
    * operation of the same name). */
@@ -141,7 +168,19 @@ export type OperationOverrides = {
 export interface PluginOperationSpec<Req, Res> {
   /** Same semantics as {@link OperationSpec.retry}. */
   retry?: OperationRetry;
+  /**
+   * Turns the operation's request into the HTTP request to send.
+   *
+   * @param request - The request passed to the operation.
+   * @returns The HTTP request.
+   */
   build(request: Req): WireRequest;
+  /**
+   * Decodes the successful HTTP response.
+   *
+   * @param response - The 2xx response.
+   * @returns The operation's result.
+   */
   parse(response: Response): Res | Promise<Res>;
 }
 
@@ -179,7 +218,14 @@ const RESPONSE_KIND: Record<OperationName, ResponseKind> = {
   unregisterDevice: 'none',
 };
 
-/** Default decoding for `name`'s response, used when its spec has no `parse`. */
+/**
+ * Default decoding for `name`'s response, used when its spec has no `parse`.
+ *
+ * @param name - The operation whose response is decoded.
+ * @param response - The 2xx response.
+ * @returns `undefined` for an operation with no response body, a `Blob` for `getTranscript`,
+ *   otherwise the parsed JSON body.
+ */
 export async function parseDefaultResponse<K extends OperationName>(
   name: K,
   response: Response,
@@ -194,7 +240,10 @@ export async function parseDefaultResponse<K extends OperationName>(
   return (await response.json()) as OperationMap[K]['response'];
 }
 
-/** The v2 wire mapping: every operation core ships. */
+/**
+ * The v2 wire mapping: every operation core ships. Pass replacements for single entries as
+ * `HttpClientOptions.operations`.
+ */
 export const BASE_OPERATIONS: { readonly [K in OperationName]: OperationSpec<K> } = {
   authenticatedAccessToken: {
     build: (request) => ({
@@ -308,7 +357,7 @@ export const BASE_OPERATIONS: { readonly [K in OperationName]: OperationSpec<K> 
 /**
  * Capabilities core derives from the active operation set: a capability is provided only if every
  * operation listed for it is supported. (`streaming`, the shared SSE connection, is not an HTTP
- * operation and is always provided.)
+ * operation and is always provided.) Maps each capability name to the operations it needs.
  */
 export const CORE_CAPABILITY_OPERATIONS: Readonly<Record<string, readonly OperationName[]>> = {
   messaging: ['createConversation', 'sendMessage'],

@@ -27,7 +27,7 @@ export interface ChatStateMessage {
   /** The message content, as carried by the `Message` conversation entry. */
   payload: MessageEntryPayload;
   /** Local wall-clock time (epoch milliseconds) at which this client created or received the
-   * message. Use {@link timestamp} to display when the message arrived. */
+   * message. Use {@link ChatStateMessage.timestamp} to display when the message arrived. */
   receivedAt: number;
   /** Arrival time (`sourceEnvelope.conversationEntry.transcriptedTimestamp`), for display. For a
    * message from the stream, this is the server-side arrival time. For a message this client sent,

@@ -567,7 +567,7 @@ export class ChatClient {
    * stream already delivered); a failed backfill is reported as a `transport:error` event.
    *
    * @returns A promise that resolves when the stream is open.
-   * @throws {@link Error} In any of these cases:
+   * @throws Error In any of these cases:
    * - No `AuthAdapter` was supplied at construction and no `sseClient` was injected.
    * - `AuthAdapter.getAccessToken()` rejects. The rejection propagates unchanged.
    * - The stream cannot open, or `disconnect()` is called first (an `AbortError`).

@@ -122,8 +122,7 @@ async function writeLog(store: AsyncKeyValueStore, key: string, log: DomainEvent
  * `StateAdapter` from that log after a page reload. This is an event-log/replay design rather than
  * a `ChatState` snapshot: `ChatState` is held differently by every `StateAdapter` implementation
  * (for example in memory or in a Redux store), while the `DomainEvent` stream feeding all of them
- * is the one
- * shape-agnostic layer this adapter can persist and replay against.
+ * is the one shape-agnostic layer this adapter can persist and replay against.
  *
  * Only events of these types are persisted, and only when they carry a
  * `conversationEntry.identifier`: `message`, `streaming:token`, `typing:started`,

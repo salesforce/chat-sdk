@@ -115,8 +115,8 @@ export class BlockingSendGate implements SendGate {
   /**
    * Calls `task` if the conversation is open for sending.
    *
-   * @throws {@link SendGateError} With reason `blocked` when it is not. The promise rejects; nothing is
-   * held.
+   * @throws {@link SendGateError} With reason `blocked` when it is not. The promise rejects;
+   * nothing is held.
    */
   run<T>(conversationId: string, messageId: string, task: () => Promise<T>): Promise<T> {
     return this.isOpen(conversationId)
@@ -172,9 +172,9 @@ export class PendingQueueSendGate implements SendGate {
    * Otherwise holds the send in the conversation's FIFO queue until `flush` finds the
    * conversation open.
    *
-   * @throws {@link SendGateError} With reason `aborted` if `options.signal` is already aborted when the
-   * send would have to be held, or aborts while it is held, `timeout` after `timeoutMs`,
-   * `cancelled` after `cancel`, or the reason given to `rejectPending`.
+   * @throws {@link SendGateError} With reason `aborted` if `options.signal` is already aborted
+   * when the send would have to be held, or aborts while it is held, `timeout` after
+   * `timeoutMs`, `cancelled` after `cancel`, or the reason given to `rejectPending`.
    */
   run<T>(
     conversationId: string,

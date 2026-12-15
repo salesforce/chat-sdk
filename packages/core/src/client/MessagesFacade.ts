@@ -33,9 +33,8 @@ export const LOCAL_SENDER: PublicParticipantDetails = {
  * `MessageIdempotencyGate` drops whichever of the two arrives second. `ack.id` (the
  * server-assigned transcript entry id from the 202 response) is used as
  * `conversationEntry.identifier` so `adapter-webstorage`'s persistence gate, which is keyed on that
- * field, treats this exactly like a real entry. `channelPlatformKey`/`channelAddressIdentifier`
- * aren't returned by the send response and nothing currently reads them for a locally-sent
- * message, so they're left blank.
+ * field, treats this exactly like a real entry. `channelPlatformKey` and
+ * `channelAddressIdentifier` aren't returned by the send response, so they're left blank.
  *
  * Exported for plugins that send a message by some other route than `messages.send` (for example
  * over a media connection) and want the same optimistic event, so the idempotency gate de-duplicates

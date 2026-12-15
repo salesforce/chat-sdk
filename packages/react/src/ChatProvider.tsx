@@ -27,8 +27,8 @@ export interface ChatProviderProps {
 
 /**
  * Makes an already-constructed {@link @salesforce/chat-sdk-core!ChatClient} available to
- * `useChatClient` and every hook/component built on top of it. Does not construct the client — see
- * {@link ChatProviderProps.client}.
+ * `useChatClient` and every hook/component built on top of it. Does not construct the client —
+ * see {@link ChatProviderProps.client}.
  *
  * With `autoConnect` (the default), the provider calls `client.connect()` when it mounts and
  * `client.disconnect()` when it unmounts or when `client` changes. It renders `children` and no

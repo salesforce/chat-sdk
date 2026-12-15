@@ -321,7 +321,11 @@ behaves in production:
   coordinator's `claim()` (used by core's `ConversationLifecycleController`) avoids that with a
   short settle-and-reconcile window over `localStorage`: a tab that finds nothing stored writes its own candidate id,
   waits briefly, then re-reads storage so any tab that raced it converges on whichever id was
-  written last.
+  written last. An id supplied through the controller's `conversationId` option is just that tab's
+  candidate: a stored id wins without calling it, and if another tab's candidate is written last,
+  that one wins and a warning is logged. `conversation:started` (which puts the claimed id into
+  `ChatState.conversationId` from creation) is deliberately not relayed between tabs: each tab
+  announces its own claim.
 - **Cross-tab "end chat," explicit restart.** The mock server's scripted responder closes the
   conversation server-side (emitting `CloseConversation` over SSE) when the end user sends a
   message starting with "stop"/"goodbye"/etc. Since every tab shares one subject, every tab's own

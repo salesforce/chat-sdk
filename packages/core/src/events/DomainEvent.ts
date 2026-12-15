@@ -21,8 +21,8 @@ interface BaseDomainEvent {
   conversationId: Uuid;
   /** The raw SSE envelope this event was derived from, if any — kept for consumers that need
    * access to fields this SDK doesn't normalize (e.g. `channelPlatformKey`). Absent for events
-   * synthesized from REST responses rather than SSE (currently none, but keeps the shape honest
-   * for `transport:error`, which can fire from either transport). */
+   * synthesized locally with nothing to derive one from, such as `conversation:started`, whose
+   * missing envelope is also what keeps it tab-local. */
   sourceEnvelope?: SseEnvelope;
 }
 
@@ -92,6 +92,19 @@ export interface ReadAckDomainEvent extends BaseDomainEvent {
 export interface ConversationClosedDomainEvent extends BaseDomainEvent {
   type: 'conversation:closed';
   payload: ConversationRoutingStatusResponse | { conversationIdentifier: Uuid };
+}
+
+/**
+ * Fires when a conversation becomes the active one, before any message or streaming token: the
+ * lifecycle controller dispatches it after claiming an id (whether it created, joined, or resumed
+ * that conversation), and `client.conversations.create` dispatches it once a create succeeds. It is
+ * how `ChatState.conversationId` (and so every secondary mirroring it) learns the id from the
+ * start of a new chat. It is synthesized locally, so `buildConversationStartedEvent` omits the
+ * (optional) `sourceEnvelope` key entirely, and cross-tab relay and persistence (both keyed on an
+ * entry identifier from it) neither relay nor store it.
+ */
+export interface ConversationStartedDomainEvent extends BaseDomainEvent {
+  type: 'conversation:started';
 }
 
 /**
@@ -204,6 +217,7 @@ export interface DomainEventMap {
   'queue:position': QueuePositionDomainEvent;
   'delivery:ack': DeliveryAckDomainEvent;
   'read:ack': ReadAckDomainEvent;
+  'conversation:started': ConversationStartedDomainEvent;
   'conversation:closed': ConversationClosedDomainEvent;
   'transport:error': TransportErrorDomainEvent;
   'auth:sessionDiscarded': AuthSessionDiscardedDomainEvent;

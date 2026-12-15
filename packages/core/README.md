@@ -115,6 +115,8 @@ event changes nothing.
 
 Beyond messages, typing and participants, it reduces:
 
+- **Conversation start.** `conversation:started` sets `conversationId` (and nothing else), so the id
+  is in state before the first message. Repeats for the same id change nothing.
 - **Acknowledgements.** `delivery:ack` / `read:ack` set `deliveredAt` / `readAt` on the message
   whose `entryId` (the conversation entry identifier) they name. An ack for a message not in state
   is dropped, not queued.
@@ -234,6 +236,70 @@ The hold only applies to a conversation nobody has claimed yet. A stored convers
 another tab already created) is joined straight away, and a sibling's claim that arrives while this
 instance is waiting ends the wait and joins that conversation instead. Pre-chat answers are then never
 sent, since the existing conversation is the one this instance joins.
+
+### Choosing the conversation id
+
+The controller generates the id of each new conversation (`crypto.randomUUID()`). Pass
+`conversationId` to supply it instead, for example to correlate the conversation with a session in
+your own backend:
+
+```ts
+const controller = new ConversationLifecycleController({
+  client,
+  conversationId: () => crypto.randomUUID(), // or read it from your backend; may be async
+});
+```
+
+The id is picked by this precedence, highest first:
+
+1. A **resumed** conversation (see `resume`).
+2. A **stored or claimed** id: one already in `storage`, including one a sibling instance claimed
+   while this one was starting (`InstanceCoordinator.claim`).
+3. The **supplied** id.
+4. A **generated** id.
+
+The function is read late, like `createParams`: after any `deferCreate` hold, and only when its id
+could win. It is not called when the conversation is resumed or a stored or claimed id already
+exists (so it may safely have side effects). If a sibling claims an id in the instant between your
+function returning and the claim, the sibling's id wins, no conversation is created with yours, and a
+`warn` is logged (`lifecycle.claim`). The supplied id is used for the claim, the create call, and
+`snapshot.conversationId`.
+
+Return a fresh id every time. When a conversation closes, its stored id is cleared, so returning the
+closed conversation's id for the restart would try to create it again. Ids are expected to be UUIDs
+(the SDK's own are); the controller only requires a non-empty string, and logs a `warn`
+(`lifecycle.claim`) when the value is not UUID-shaped. If the function throws or returns an empty
+string, the bootstrap fails (`status: 'error'`), the same as a failing `createParams`. It never
+silently falls back to a generated id.
+
+Known limitation: once the connection is up, `start()` does not yet reconnect, so retrying after a
+failure in the claim or create step (a failing supplier or `createParams`, or a failed create) runs
+against a disconnected client. A failure earlier in the bootstrap, such as the resume list call,
+retries correctly. This is tracked separately.
+
+### Knowing the conversation id from creation
+
+Once a conversation is active, the `conversation:started` domain event (`{ conversationId }`) sets
+`ChatState.conversationId`, before any message or streaming token. The controller dispatches it
+after the claim (whether the conversation was created, joined, or resumed), and
+`client.conversations.create` dispatches it when a create succeeds, including a create forwarded from
+a secondary. A secondary mirrors it through `servePrimary` with the rest of the state and events.
+
+Any successful `conversations.create` makes that id the active `ChatState.conversationId`, even if
+another conversation is on screen. An app that creates a second conversation in the background will
+see the active id switch as soon as the create succeeds, before any traffic arrives. This matches
+the existing rule that the latest `message` wins, just earlier.
+
+```ts
+client.addEventListener('conversation:started', (event) => {
+  /* event.conversationId */
+});
+client.state.getSnapshot().conversationId; // set from creation (`null` before any conversation)
+```
+
+The event is synthesized locally and has no entry identifier, so cross-tab sync does not relay it
+(each tab announces its own claim) and continuity does not persist it. A plugin that creates a
+conversation by another route can announce it with `client.dispatch(buildConversationStartedEvent(id))`.
 
 ## Extending the client
 

@@ -4,6 +4,7 @@ export * from './http/ApiError';
 export { DEFAULT_AUTH_ERROR_STATUSES } from './http/authErrorStatuses';
 export type { OperationRetry, RetryInfo, RetryOptions } from './http/retry';
 export * from './events/DomainEvent';
+export * from './events/conversationStarted';
 export * from './events/ListenerRegistry';
 export * from './events/normalizeSseEnvelope';
 export * from './events/normalizeConversationEntry';

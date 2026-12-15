@@ -113,6 +113,18 @@ describe('createWebStorageContinuity — localstorage backend', () => {
     expect(dispatch).toHaveBeenCalledWith(expect.objectContaining({ type }));
   });
 
+  it('does not persist conversation:started', () => {
+    const storage = fakeStorage();
+    const { middleware } = createWebStorageContinuity({ storage });
+    const next = vi.fn();
+    const event: DomainEvent = { type: 'conversation:started', conversationId: 'conv-1' };
+
+    middleware.process(event, next);
+
+    expect(next).toHaveBeenCalledWith(event);
+    expect(storage.getItem('chat:continuity')).toBeNull();
+  });
+
   it('does not persist sse:unrecognizedEvent', () => {
     const storage = fakeStorage();
     const { middleware } = createWebStorageContinuity({ storage });

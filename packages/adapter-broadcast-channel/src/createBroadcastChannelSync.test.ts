@@ -68,6 +68,24 @@ describe('createBroadcastChannelSync', () => {
     sync.close();
   });
 
+  it('keeps conversation:started tab-local: it has no dedup key, so it is never broadcast', () => {
+    const postMessage = vi.spyOn(BroadcastChannel.prototype, 'postMessage');
+    const sync = createBroadcastChannelSync({
+      channelName: `test-${Math.random()}`,
+      dispatch: vi.fn(),
+    });
+    const next = vi.fn();
+    const event: DomainEvent = { type: 'conversation:started', conversationId: 'conv-1' };
+
+    sync.middleware.process(event, next);
+    sync.middleware.process(event, next);
+
+    expect(next).toHaveBeenCalledTimes(2);
+    expect(postMessage).not.toHaveBeenCalled();
+    sync.close();
+    postMessage.mockRestore();
+  });
+
   it('vetoes a duplicate of an event this tab already broadcast', () => {
     const dispatch = vi.fn();
     const sync = createBroadcastChannelSync({ channelName: `test-${Math.random()}`, dispatch });

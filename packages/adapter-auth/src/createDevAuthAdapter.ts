@@ -8,7 +8,7 @@ import type { GuestAuthAdapterOptions } from './createGuestAuthAdapter';
  * {@link GuestAuthAdapterOptions} plus the `mode` that selects it.
  *
  * @deprecated Use {@link createGuestAuthAdapter} and its {@link GuestAuthAdapterOptions}. This mode
- * is a thin wrapper around it and is removed in the next release.
+ * is a thin wrapper around it and will be removed in a future release.
  */
 export interface UnauthenticatedDevAuthAdapterOptions extends GuestAuthAdapterOptions {
   /** Selects this mode. */
@@ -48,7 +48,7 @@ export type DevAuthAdapterOptions = DevAuthAdapterCommonOptions &
  * - `'unauthenticated'`: **deprecated.** A thin wrapper around {@link createGuestAuthAdapter},
  *   which takes the same settings and behaves the same, apart from the deprecation warning logged
  *   on construction. Migrate to {@link createGuestAuthAdapter}, which is production-ready. This
- *   mode is removed in the next release.
+ *   mode will be removed in a future release.
  * - `'staticToken'`: skips the network and always returns a token you supply yourself, e.g. one
  *   copy-pasted from a mock server or a manually-run `authorization/authenticated/access-token`
  *   call — lets you exercise the authenticated-user flow's request/response shapes locally
@@ -79,7 +79,7 @@ export function createDevAuthAdapter(options: DevAuthAdapterOptions): AuthAdapte
     area: 'adapterAuth.devAdapter',
     message: unauthenticated
       ? "createDevAuthAdapter({ mode: 'unauthenticated' }) is deprecated and will be removed in " +
-        'the next release. Use createGuestAuthAdapter() instead.'
+        'a future release. Use createGuestAuthAdapter() instead.'
       : 'createDevAuthAdapter() is for local dev/prototyping only — never use it in production. ' +
         'Use createRestAuthAdapter() instead.',
   });

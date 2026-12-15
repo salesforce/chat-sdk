@@ -103,8 +103,8 @@ token, which starts a new guest.
 
 ### Migrating from `createDevAuthAdapter`
 
-`createDevAuthAdapter({ mode: 'unauthenticated', ... })` is deprecated and is removed in the next
-release. It is now a thin wrapper around `createGuestAuthAdapter`: drop `mode`, and the options
+`createDevAuthAdapter({ mode: 'unauthenticated', ... })` is deprecated and will be removed in a
+future release. It is now a thin wrapper around `createGuestAuthAdapter`: drop `mode`, and the options
 are the same. The one behavior change is that `revoke()` no longer sends a `DELETE` request. The
 `'staticToken'` mode is unchanged.
 

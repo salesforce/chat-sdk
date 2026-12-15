@@ -407,6 +407,114 @@ describe('createGuestAuthAdapter', () => {
     });
   });
 
+  describe('revoke() while a request is in flight', () => {
+    function deferred(): { promise: Promise<Response>; resolve: (r: Response) => void } {
+      let resolve!: (r: Response) => void;
+      const promise = new Promise<Response>((r) => {
+        resolve = r;
+      });
+      return { promise, resolve };
+    }
+
+    it('resolves the original caller but does not cache or report the stale token', async () => {
+      const first = deferred();
+      fetchImpl
+        .mockReturnValueOnce(first.promise)
+        .mockResolvedValueOnce(jsonResponse({ ...TOKEN_RESPONSE, accessToken: 'tok-2' }));
+      const onTokenRefresh = vi.fn();
+      const adapter = createGuestAuthAdapter({ ...BASE, onTokenRefresh, fetchImpl });
+
+      const stale = adapter.getAccessToken();
+      await Promise.resolve();
+      await adapter.revoke?.();
+      first.resolve(jsonResponse(TOKEN_RESPONSE));
+
+      await expect(stale).resolves.toBe('tok-1');
+      expect(onTokenRefresh).not.toHaveBeenCalled();
+      expect(adapter.getLastEventId?.()).toBeUndefined();
+      await expect(adapter.getAccessToken()).resolves.toBe('tok-2');
+      expect(onTokenRefresh).toHaveBeenCalledExactlyOnceWith('tok-2');
+    });
+
+    it('starts a new request for a call made after revoke() instead of joining the stale one', async () => {
+      const first = deferred();
+      fetchImpl
+        .mockReturnValueOnce(first.promise)
+        .mockResolvedValueOnce(jsonResponse({ ...TOKEN_RESPONSE, accessToken: 'tok-2' }));
+      const adapter = createGuestAuthAdapter({ ...BASE, fetchImpl });
+
+      const stale = adapter.getAccessToken();
+      await Promise.resolve();
+      await adapter.revoke?.();
+      const fresh = adapter.getAccessToken();
+      first.resolve(jsonResponse(TOKEN_RESPONSE));
+
+      await expect(fresh).resolves.toBe('tok-2');
+      await stale;
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+      await expect(adapter.getAccessToken()).resolves.toBe('tok-2');
+      expect(fetchImpl).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not cache a continuation token that arrives after revoke()', async () => {
+      const continued = deferred();
+      fetchImpl
+        .mockReturnValueOnce(continued.promise)
+        .mockResolvedValueOnce(jsonResponse({ ...TOKEN_RESPONSE, accessToken: 'tok-3' }));
+      const onTokenRefresh = vi.fn();
+      const adapter = createGuestAuthAdapter({
+        ...BASE,
+        initialToken: 'seeded',
+        onTokenRefresh,
+        fetchImpl,
+      });
+
+      const pending = adapter.continuation?.();
+      await Promise.resolve();
+      await adapter.revoke?.();
+      continued.resolve(jsonResponse({ accessToken: 'tok-2', lastEventId: 'evt-2' }));
+
+      await expect(pending).resolves.toBe('tok-2');
+      expect(onTokenRefresh).not.toHaveBeenCalled();
+      await expect(adapter.getAccessToken()).resolves.toBe('tok-3');
+    });
+  });
+
+  describe('throwing callbacks', () => {
+    it('keeps the token and lastEventId consistent when onAccessToken throws', async () => {
+      fetchImpl.mockResolvedValue(jsonResponse(TOKEN_RESPONSE));
+      const adapter = createGuestAuthAdapter({
+        ...BASE,
+        onAccessToken: () => {
+          throw new Error('boom');
+        },
+        fetchImpl,
+      });
+
+      await expect(adapter.getAccessToken()).rejects.toThrow('boom');
+
+      expect(adapter.getLastEventId?.()).toBe('evt-1');
+      await expect(adapter.getAccessToken()).resolves.toBe('tok-1');
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+    });
+
+    it('keeps the token cached when onTokenRefresh throws', async () => {
+      fetchImpl.mockResolvedValue(jsonResponse(TOKEN_RESPONSE));
+      const adapter = createGuestAuthAdapter({
+        ...BASE,
+        onTokenRefresh: () => {
+          throw new Error('boom');
+        },
+        fetchImpl,
+      });
+
+      await expect(adapter.getAccessToken()).rejects.toThrow('boom');
+
+      await expect(adapter.getAccessToken()).resolves.toBe('tok-1');
+      expect(fetchImpl).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe('getLastEventId', () => {
     it('returns the lastEventId of the fetched token and clears it on revoke()', async () => {
       fetchImpl.mockResolvedValueOnce(jsonResponse(TOKEN_RESPONSE));

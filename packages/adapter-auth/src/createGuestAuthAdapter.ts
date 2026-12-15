@@ -146,7 +146,9 @@ async function requestJson<T>(
  *   {@link @salesforce/chat-sdk-core!ApiError} on a non-2xx status.
  * - `revoke()` clears the cached token and `lastEventId` locally and makes no network call: the
  *   revoke endpoint is for authenticated users only, and a guest token is never revoked on the
- *   service. The next `getAccessToken()` requests a new guest token, which starts a new guest.
+ *   service. The next `getAccessToken()` requests a new guest token, which starts a new guest. A
+ *   token request or continuation already in flight when `revoke()` runs still resolves for its
+ *   caller, but its token is not cached and does not reach the callbacks.
  *
  * @example
  * ```ts
@@ -168,6 +170,8 @@ export function createGuestAuthAdapter(options: GuestAuthAdapterOptions): AuthAd
   let cachedToken: string | undefined = options.initialToken;
   let pendingFetch: Promise<string> | undefined;
   let lastEventId: string | undefined;
+  // Bumped by `revoke()` so a request that was already in flight can tell it is now stale.
+  let generation = 0;
 
   async function buildRequestBody(): Promise<UnauthenticatedAccessTokenRequest> {
     const captchaToken = await options.getCaptchaToken?.();
@@ -182,16 +186,13 @@ export function createGuestAuthAdapter(options: GuestAuthAdapterOptions): AuthAd
     };
   }
 
-  async function fetchAccessToken(): Promise<string> {
-    const response = await requestJson<AccessTokenResponse>(
+  async function fetchAccessToken(): Promise<AccessTokenResponse> {
+    return requestJson<AccessTokenResponse>(
       fetchImpl,
       'POST',
       `${baseUrl}/authorization/unauthenticated/access-token`,
       await buildRequestBody(),
     );
-    options.onAccessToken?.(response);
-    lastEventId = response.lastEventId;
-    return response.accessToken;
   }
 
   async function getAccessToken(): Promise<string> {
@@ -199,20 +200,33 @@ export function createGuestAuthAdapter(options: GuestAuthAdapterOptions): AuthAd
       return cachedToken;
     }
     if (!pendingFetch) {
-      pendingFetch = fetchAccessToken()
-        .then((token) => {
-          cachedToken = token;
-          options.onTokenRefresh?.(token);
-          return token;
+      const startedAt = generation;
+      const request: Promise<string> = fetchAccessToken()
+        .then((response) => {
+          // A `revoke()` since the request started discards this token: it belongs to a guest the
+          // caller already walked away from, so it must not be cached or reported.
+          if (startedAt === generation) {
+            // State is updated before the callbacks so one that throws cannot leave it stale.
+            cachedToken = response.accessToken;
+            lastEventId = response.lastEventId;
+            options.onAccessToken?.(response);
+            options.onTokenRefresh?.(response.accessToken);
+          }
+          return response.accessToken;
         })
         .finally(() => {
-          pendingFetch = undefined;
+          // `revoke()` may already have replaced `pendingFetch` with a newer request.
+          if (pendingFetch === request) {
+            pendingFetch = undefined;
+          }
         });
+      pendingFetch = request;
     }
     return pendingFetch;
   }
 
   async function continuation(): Promise<string> {
+    const startedAt = generation;
     const token = await getAccessToken();
     const response = await requestJson<ContinuationAccessTokenResponse>(
       fetchImpl,
@@ -221,14 +235,18 @@ export function createGuestAuthAdapter(options: GuestAuthAdapterOptions): AuthAd
       undefined,
       { Authorization: `Bearer ${token}` },
     );
-    cachedToken = response.accessToken;
-    lastEventId = response.lastEventId;
-    options.onTokenRefresh?.(response.accessToken);
+    if (startedAt === generation) {
+      cachedToken = response.accessToken;
+      lastEventId = response.lastEventId;
+      options.onTokenRefresh?.(response.accessToken);
+    }
     return response.accessToken;
   }
 
   function revoke(): Promise<void> {
+    generation += 1;
     cachedToken = undefined;
+    pendingFetch = undefined;
     lastEventId = undefined;
     return Promise.resolve();
   }

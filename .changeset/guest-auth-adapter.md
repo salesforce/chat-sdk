@@ -11,4 +11,4 @@
 '@salesforce/chat-sdk-types': minor
 ---
 
-Added `createGuestAuthAdapter`, a production-ready auth adapter for guest chats. It supports reCAPTCHA, resuming a guest after a page reload, and token refresh without losing the conversation. `createRestAuthAdapter` also gained `getCaptchaToken`, so signed-in token requests can pass reCAPTCHA. The `'unauthenticated'` mode of `createDevAuthAdapter` is deprecated in favor of `createGuestAuthAdapter`.
+Added `createGuestAuthAdapter`, a production-ready auth adapter for guest chats. It supports reCAPTCHA, resuming a guest after a page reload, and token refresh without losing the conversation. `createRestAuthAdapter` also gained `getCaptchaToken`, so signed-in token requests can pass reCAPTCHA. The `'unauthenticated'` mode of `createDevAuthAdapter` is deprecated in favor of `createGuestAuthAdapter`, and its `revoke()` no longer calls the service.

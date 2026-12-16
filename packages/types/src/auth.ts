@@ -32,8 +32,7 @@ export interface BaseAuthorizationRequest {
    * than a closed literal union.
    */
   capabilitiesVersion: string;
-  /** The client platform. `createDevAuthAdapter` sends `'Web'` in `'unauthenticated'` mode when you
-   * leave it unset. */
+  /** The client platform. `createGuestAuthAdapter` sends `'Web'` when you leave it unset. */
   platform?: Platform;
   /** Client-generated device identifier; for mobile this is echoed back, for web one may be
    * server-generated if omitted. */

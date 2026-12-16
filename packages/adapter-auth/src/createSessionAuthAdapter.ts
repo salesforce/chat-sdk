@@ -1,5 +1,6 @@
-import type { AuthAdapter } from '@salesforce/chat-sdk-core';
+import type { AuthAdapter, Logger } from '@salesforce/chat-sdk-core';
 import { ApiError } from '@salesforce/chat-sdk-core';
+import { createAdapterLogging } from './adapterLogging';
 
 /** Subset of `fetch` used internally; mirrors the seam in `createRestAuthAdapter` so tests can inject a fake. */
 type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
@@ -51,7 +52,14 @@ export interface SessionAuthAdapterOptions {
   fetchOptions?: RequestInit;
   /** Override for `fetch`, e.g. for tests. Defaults to `globalThis.fetch`. */
   fetchImpl?: FetchLike;
-  /** Invoked with the new token every time one is fetched. */
+  /**
+   * Where the adapter reports a throwing `onTokenRefresh`. When omitted, the adapter uses the
+   * logger of the `ChatClient` it is given to (through `AuthAdapter.setLogger`), or a no-op logger
+   * when used on its own. A logger given here wins over the client's.
+   */
+  logger?: Logger;
+  /** Invoked with the new token every time one is fetched. An error it throws is logged at `warn`
+   * and otherwise ignored, so it cannot fail the token call. */
   onTokenRefresh?: (token: string) => void;
 }
 
@@ -110,10 +118,15 @@ async function fetchSessionAccessToken(
  * @param options - The deployment name, plus optional domain, client, and fetch settings.
  * @returns An `AuthAdapter`. Its methods behave as follows.
  * - `getAccessToken()` returns the cached token, or runs the exchange. Concurrent calls share one
- *   request.
+ *   request. An error thrown by `onTokenRefresh` is logged and ignored.
  * - `getLastEventId()` returns the `lastEventId` of the latest exchange, or `undefined`.
- * - `revoke()` clears the cached token and `lastEventId`. It makes no network call.
+ * - `revoke()` clears the cached token and `lastEventId`. It makes no network call. An exchange
+ *   already in flight still resolves for its caller, because it started with a session that was
+ *   valid when it was made. Its token is never cached and never reaches `onTokenRefresh`, so a
+ *   late response cannot replace the session that begins after `revoke()`.
  * - `continuation()` runs the exchange again, replaces the cache, and returns the new token.
+ *   Concurrent calls share one exchange.
+ * - `setLogger()` adopts the client's logger, unless `logger` was given.
  *
  * @throws An `ApiError` from `getAccessToken()` or `continuation()` when the endpoint answers
  * with a non-2xx status.
@@ -129,12 +142,25 @@ export function createSessionAuthAdapter(options: SessionAuthAdapterOptions): Au
   const fetchImpl = options.fetchImpl ?? ((url, init) => fetch(url, init));
   let cachedToken: string | undefined;
   let pendingFetch: Promise<string> | undefined;
+  let pendingContinuation: Promise<string> | undefined;
   let lastEventId: string | undefined;
+  // Bumped by `revoke()` so an exchange that was already in flight can tell it is now stale.
+  let generation = 0;
+  const logging = createAdapterLogging(options.logger);
 
-  function store(data: SessionAuthAccessTokenResponse['data']): string {
-    cachedToken = data.accessToken;
-    lastEventId = data.lastEventId;
-    options.onTokenRefresh?.(data.accessToken);
+  /** Caches the token, unless a `revoke()` since `startedAt` made this exchange stale. Either way
+   * the caller still gets the token it asked for. */
+  function store(data: SessionAuthAccessTokenResponse['data'], startedAt: number): string {
+    if (startedAt === generation) {
+      cachedToken = data.accessToken;
+      lastEventId = data.lastEventId;
+      logging.notify(
+        'adapterAuth.sessionAdapter.callback',
+        'onTokenRefresh',
+        options.onTokenRefresh,
+        data.accessToken,
+      );
+    }
     return data.accessToken;
   }
 
@@ -143,21 +169,42 @@ export function createSessionAuthAdapter(options: SessionAuthAdapterOptions): Au
       return cachedToken;
     }
     if (!pendingFetch) {
-      pendingFetch = fetchSessionAccessToken(options, fetchImpl)
-        .then(store)
+      const startedAt = generation;
+      const request: Promise<string> = fetchSessionAccessToken(options, fetchImpl)
+        .then((data) => store(data, startedAt))
         .finally(() => {
-          pendingFetch = undefined;
+          // `revoke()` may already have replaced `pendingFetch` with a newer request.
+          if (pendingFetch === request) {
+            pendingFetch = undefined;
+          }
         });
+      pendingFetch = request;
     }
     return pendingFetch;
   }
 
-  async function continuation(): Promise<string> {
-    return store(await fetchSessionAccessToken(options, fetchImpl));
+  // Core refreshes from two independent places (an HTTP 401 and an SSE auth drop), so concurrent
+  // calls share one exchange.
+  function continuation(): Promise<string> {
+    if (!pendingContinuation) {
+      const startedAt = generation;
+      const request: Promise<string> = fetchSessionAccessToken(options, fetchImpl)
+        .then((data) => store(data, startedAt))
+        .finally(() => {
+          if (pendingContinuation === request) {
+            pendingContinuation = undefined;
+          }
+        });
+      pendingContinuation = request;
+    }
+    return pendingContinuation;
   }
 
   async function revoke(): Promise<void> {
+    generation += 1;
     cachedToken = undefined;
+    pendingFetch = undefined;
+    pendingContinuation = undefined;
     lastEventId = undefined;
   }
 
@@ -166,5 +213,6 @@ export function createSessionAuthAdapter(options: SessionAuthAdapterOptions): Au
     getLastEventId: () => lastEventId,
     revoke,
     continuation,
+    setLogger: logging.adopt,
   };
 }

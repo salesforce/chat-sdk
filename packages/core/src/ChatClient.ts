@@ -294,6 +294,7 @@ export class ChatClient {
     this.scrtUrl = options.scrtUrl;
     this.orgId = options.orgId;
     this.authAdapter = options.authAdapter;
+    this.authAdapter?.setLogger?.(this.logger);
     this.backoff = options.backoff;
     this.additionalSseEventNames = options.additionalSseEventNames;
     this.authErrorStatuses = resolveAuthErrorStatuses(options.authErrorStatuses);

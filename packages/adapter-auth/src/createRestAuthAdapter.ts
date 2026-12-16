@@ -1,6 +1,8 @@
 import type { AuthAdapter, Logger } from '@salesforce/chat-sdk-core';
-import { ApiError, NOOP_LOGGER } from '@salesforce/chat-sdk-core';
+import { ApiError } from '@salesforce/chat-sdk-core';
 import type { AccessTokenRequestContext } from '@salesforce/chat-sdk-types';
+import type { AdapterLogging } from './adapterLogging';
+import { createAdapterLogging } from './adapterLogging';
 import { clientContextForRequest } from './clientContextForRequest';
 
 /** Subset of `fetch` used internally; mirrors `core`'s `HttpClient`/`SseClient` seam so tests can
@@ -60,12 +62,34 @@ export interface RestAuthAdapterOptions {
    * wins). `continuationEndpoint` and `revokeEndpoint` never get it.
    */
   context?: Pick<AccessTokenRequestContext, 'appName'>;
-  /** Where a failure to build the `context` body is reported before that error is rethrown.
-   * Defaults to a no-op logger. */
+  /**
+   * Supplies the CAPTCHA verification token that Salesforce requires when reCAPTCHA is enabled for
+   * the deployment. It is called every time the adapter requests a new token from `tokenEndpoint`,
+   * because a CAPTCHA token is single-use. It is not called for a cached token or for
+   * `continuationEndpoint`. When it resolves to a non-empty string, the token is sent in the same
+   * JSON body as `context`, as `{ context, captchaToken }`, and your backend must forward it as
+   * `captchaToken` in its call to Salesforce. When it resolves to `undefined`, nothing is added.
+   * It is neither called nor sent with `GET`/`HEAD` requests or when `fetchOptions.body` is
+   * overridden, for the same reasons `context` is not; the adapter logs a `warn` the first time it
+   * skips it. When it throws or rejects, the token request is not sent and the error reaches the
+   * caller of `getAccessToken()`.
+   */
+  getCaptchaToken?: () => PromiseLike<string | undefined> | string | undefined;
+  /**
+   * Where the adapter reports a failure to build the request body (including a failing
+   * `getCaptchaToken`, before that error is rethrown), a `getCaptchaToken` that is configured but
+   * skipped (a one-time `warn`), or a throwing `onTokenRefresh`. When omitted,
+   * the adapter uses the logger of the `ChatClient` it is given to (through
+   * `AuthAdapter.setLogger`), or a no-op logger when used on its own. A logger given here wins over
+   * the client's.
+   */
   logger?: Logger;
-  /** Invoked with the new token every time one is fetched (initial fetch or continuation). */
+  /** Invoked with the new token every time one is fetched (initial fetch or continuation). An
+   * error it throws is logged at `warn` and otherwise ignored, so it cannot fail the token call. */
   onTokenRefresh?: (token: string) => void;
 }
+
+const CALLBACK_AREA = 'adapterAuth.restAdapter.callback';
 
 async function postToBackend(
   endpoint: string,
@@ -77,32 +101,55 @@ async function postToBackend(
   return fetchImpl(endpoint, { ...fetchOptions, method, headers });
 }
 
+/** Whether the token request can carry the generated JSON body: not for `GET`/`HEAD`, and not when
+ * the caller set a body of their own (which wins). */
+function carriesGeneratedBody(fetchOptions: RequestInit | undefined): boolean {
+  const method = (fetchOptions?.method ?? 'POST').toUpperCase();
+  if (method === 'GET' || method === 'HEAD') {
+    return false;
+  }
+  return fetchOptions?.body === undefined || fetchOptions.body === null;
+}
+
 /**
- * Adds the JSON `{ context }` body to the token request. A throw here is a caller error (for
- * example a circular `context` or invalid headers). It is logged at `error`, then rethrown.
+ * Adds the JSON `{ context, captchaToken }` body to the token request; `captchaToken` is present
+ * only when `getCaptchaToken` resolves to a value. A throw here is a caller error (for example a
+ * circular `context`, invalid headers, or a failing `getCaptchaToken`). It is logged at `error`,
+ * under the area of the step that failed, then rethrown.
  */
-function withClientContext(
+async function withClientContext(
   fetchOptions: RequestInit | undefined,
   context: AccessTokenRequestContext | undefined,
-  logger: Logger,
-): RequestInit | undefined {
+  getCaptchaToken: RestAuthAdapterOptions['getCaptchaToken'],
+  logging: AdapterLogging,
+): Promise<RequestInit | undefined> {
+  if (!carriesGeneratedBody(fetchOptions)) {
+    return fetchOptions;
+  }
+  let captchaToken: string | undefined;
   try {
-    const method = (fetchOptions?.method ?? 'POST').toUpperCase();
-    if (method === 'GET' || method === 'HEAD') {
-      return fetchOptions;
-    }
-    // A body the caller set themselves wins; do not replace it.
-    if (fetchOptions?.body !== undefined && fetchOptions.body !== null) {
-      return fetchOptions;
-    }
-    const body = JSON.stringify({ context: clientContextForRequest(context) });
+    captchaToken = await getCaptchaToken?.();
+  } catch (error) {
+    logging.log({
+      level: 'error',
+      area: 'adapterAuth.restAdapter.captcha',
+      message: 'Could not get the CAPTCHA token',
+      error,
+    });
+    throw error;
+  }
+  try {
+    const body = JSON.stringify({
+      context: clientContextForRequest(context),
+      ...(captchaToken ? { captchaToken } : {}),
+    });
     const headers = new Headers(fetchOptions?.headers);
     if (!headers.has('Content-Type')) {
       headers.set('Content-Type', 'application/json');
     }
     return { ...fetchOptions, headers, body };
   } catch (error) {
-    logger.log({
+    logging.log({
       level: 'error',
       area: 'adapterAuth.restAdapter.clientContext',
       message: 'Could not build the client context body',
@@ -145,8 +192,10 @@ async function fetchAccessToken(
  *
  * `POST` is used by default (rather than `GET`) because minting/exchanging a token is not an
  * idempotent, cacheable read — the same reasoning Salesforce's own access-token endpoints use.
- * Override via `fetchOptions.method` if a given backend prefers `GET`. Note that `context` is not
- * passed with `GET`/`HEAD` (no body), so a `GET` backend gets no `clientName`/`clientVersion`.
+ * Override via `fetchOptions.method` if a given backend prefers `GET`. Note that `context` and
+ * the CAPTCHA token from {@link RestAuthAdapterOptions.getCaptchaToken} are not passed with
+ * `GET`/`HEAD` (no body), so a `GET` backend gets no `clientName`, `clientVersion`, or
+ * `captchaToken`.
  *
  * `getAccessToken()` fetches once, caches the result, and keeps returning the cached token on
  * every subsequent call — per `AuthAdapter`'s doc comment ("may be called on every request"),
@@ -163,14 +212,20 @@ async function fetchAccessToken(
  * @returns An `AuthAdapter`. Its methods behave as follows.
  * - `getAccessToken()` returns the cached token, or fetches one from `tokenEndpoint`. Concurrent
  *   calls share one request. It rejects with an `ApiError` when the backend answers with a non-2xx
- *   status, and it rejects with the original error when the `context` body cannot be built.
+ *   status, and it rejects with the original error when the `context` body cannot be built (which
+ *   includes a failing `getCaptchaToken`).
+ *   An error thrown by `onTokenRefresh` is logged and ignored.
  * - `getLastEventId()` returns the `lastEventId` of the latest response, or `undefined`.
+ * - `setLogger()` adopts the client's logger, unless `logger` was given.
  * - `revoke()` clears the cached token and `lastEventId`. When `revokeEndpoint` is set, it then
  *   sends a request there and rejects with an `ApiError` on a non-2xx status. The cache is
- *   already cleared by then.
+ *   already cleared by then. A token request or continuation already in flight still resolves for
+ *   its caller, because it started with a token that was valid when it was made. Its token is
+ *   never cached and never reaches `onTokenRefresh`, so a late response cannot replace the session
+ *   that begins after `revoke()`.
  * - `continuation()` exists only when `continuationEndpoint` is set. It fetches a new token from
- *   that endpoint, replaces the cache, and returns the token. It rejects with an `ApiError` on a
- *   non-2xx status.
+ *   that endpoint, replaces the cache, and returns the token. Concurrent calls share one request.
+ *   It rejects with an `ApiError` on a non-2xx status.
  *
  * @example
  * ```ts
@@ -182,33 +237,71 @@ async function fetchAccessToken(
  */
 export function createRestAuthAdapter(options: RestAuthAdapterOptions): AuthAdapter {
   const fetchImpl = options.fetchImpl ?? ((url, init) => fetch(url, init));
-  const logger = options.logger ?? NOOP_LOGGER;
+  const logging = createAdapterLogging(options.logger);
   let cachedToken: string | undefined;
   let pendingFetch: Promise<string> | undefined;
+  let pendingContinuation: Promise<string> | undefined;
   let lastEventId: string | undefined;
+  let warnedCaptchaSkipped = false;
+  // Bumped by `revoke()` so a request that was already in flight can tell it is now stale.
+  let generation = 0;
 
   async function getAccessToken(): Promise<string> {
     if (cachedToken) {
       return cachedToken;
     }
     if (!pendingFetch) {
-      const tokenFetchOptions = withClientContext(options.fetchOptions, options.context, logger);
-      pendingFetch = fetchAccessToken(options.tokenEndpoint, tokenFetchOptions, fetchImpl)
+      if (
+        options.getCaptchaToken &&
+        !warnedCaptchaSkipped &&
+        !carriesGeneratedBody(options.fetchOptions)
+      ) {
+        // Warned here rather than at construction, where `setLogger` has not run yet.
+        warnedCaptchaSkipped = true;
+        logging.log({
+          level: 'warn',
+          area: 'adapterAuth.restAdapter.captcha',
+          message:
+            'getCaptchaToken is not called: the token request is a GET/HEAD or has its own body, ' +
+            'so no captchaToken is sent',
+        });
+      }
+      const startedAt = generation;
+      const request: Promise<string> = withClientContext(
+        options.fetchOptions,
+        options.context,
+        options.getCaptchaToken,
+        logging,
+      )
+        .then((tokenFetchOptions) =>
+          fetchAccessToken(options.tokenEndpoint, tokenFetchOptions, fetchImpl),
+        )
         .then(({ accessToken, lastEventId: seed }) => {
-          cachedToken = accessToken;
-          lastEventId = seed;
-          options.onTokenRefresh?.(accessToken);
+          // A `revoke()` since the request started discards this token: it must not be cached or
+          // reported, or it would replace the session that began after the revoke.
+          if (startedAt === generation) {
+            cachedToken = accessToken;
+            lastEventId = seed;
+            logging.notify(CALLBACK_AREA, 'onTokenRefresh', options.onTokenRefresh, accessToken);
+          }
           return accessToken;
         })
         .finally(() => {
-          pendingFetch = undefined;
+          // `revoke()` may already have replaced `pendingFetch` with a newer request.
+          if (pendingFetch === request) {
+            pendingFetch = undefined;
+          }
         });
+      pendingFetch = request;
     }
     return pendingFetch;
   }
 
   async function revoke(): Promise<void> {
+    generation += 1;
     cachedToken = undefined;
+    pendingFetch = undefined;
+    pendingContinuation = undefined;
     lastEventId = undefined;
     if (!options.revokeEndpoint) {
       return;
@@ -225,20 +318,41 @@ export function createRestAuthAdapter(options: RestAuthAdapterOptions): AuthAdap
     }
   }
 
-  const adapter: AuthAdapter = { getAccessToken, getLastEventId: () => lastEventId, revoke };
+  const adapter: AuthAdapter = {
+    getAccessToken,
+    getLastEventId: () => lastEventId,
+    revoke,
+    setLogger: logging.adopt,
+  };
 
   if (options.continuationEndpoint) {
     const continuationEndpoint = options.continuationEndpoint;
-    adapter.continuation = async () => {
+    const runContinuation = async (): Promise<string> => {
+      const startedAt = generation;
       const { accessToken, lastEventId: seed } = await fetchAccessToken(
         continuationEndpoint,
         options.fetchOptions,
         fetchImpl,
       );
-      cachedToken = accessToken;
-      lastEventId = seed;
-      options.onTokenRefresh?.(accessToken);
+      if (startedAt === generation) {
+        cachedToken = accessToken;
+        lastEventId = seed;
+        logging.notify(CALLBACK_AREA, 'onTokenRefresh', options.onTokenRefresh, accessToken);
+      }
       return accessToken;
+    };
+    // Core refreshes from two independent places (an HTTP 401 and an SSE auth drop), so concurrent
+    // calls share one request.
+    adapter.continuation = () => {
+      if (!pendingContinuation) {
+        const request: Promise<string> = runContinuation().finally(() => {
+          if (pendingContinuation === request) {
+            pendingContinuation = undefined;
+          }
+        });
+        pendingContinuation = request;
+      }
+      return pendingContinuation;
     };
   }
 

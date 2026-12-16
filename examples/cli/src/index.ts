@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { createInterface } from 'node:readline';
-import { createDevAuthAdapter } from '@salesforce/chat-sdk-adapter-auth';
+import { createGuestAuthAdapter } from '@salesforce/chat-sdk-adapter-auth';
 import { ChatClient } from '@salesforce/chat-sdk-core';
 import { bold, dim, green, red } from './ansi';
 import { loadConfig } from './config';
@@ -13,8 +13,7 @@ const EOF_SENTINEL = Symbol('eof');
 async function main(): Promise<void> {
   const config = loadConfig();
 
-  const authAdapter = createDevAuthAdapter({
-    mode: 'unauthenticated',
+  const authAdapter = createGuestAuthAdapter({
     scrtUrl: config.scrtUrl,
     orgId: config.orgId,
     esDeveloperName: config.esDeveloperName,

@@ -19,7 +19,7 @@ npm install @salesforce/chat-sdk-core
 
 ```ts
 import { ChatClient } from '@salesforce/chat-sdk-core';
-import { createDevAuthAdapter } from '@salesforce/chat-sdk-adapter-auth';
+import { createGuestAuthAdapter } from '@salesforce/chat-sdk-adapter-auth';
 
 const scrtUrl = 'https://<org>.my.salesforce-scrt.com';
 const orgId = '00Dxxxxxxxxxxxxxxx';
@@ -29,7 +29,7 @@ const client = new ChatClient({
   scrtUrl,
   orgId,
   esDeveloperName,
-  authAdapter: createDevAuthAdapter({ mode: 'unauthenticated', scrtUrl, orgId, esDeveloperName }),
+  authAdapter: createGuestAuthAdapter({ scrtUrl, orgId, esDeveloperName }),
 });
 
 client.addEventListener('message', (event) => {
@@ -427,6 +427,10 @@ providers (console in dev, your observability client in production) means changi
 event dispatch.
 
 `client.logger` and `PluginContext.logger` expose the registered logger to your code and plugins.
+The client also passes its logger to your `authAdapter` through the optional
+`AuthAdapter.setLogger(logger)`, so the bundled auth adapters report to it too (for example, an
+`onTokenRefresh` callback that throws). An adapter that was given its own `logger` keeps that one.
+A custom `AuthAdapter` can implement `setLogger` to do the same.
 `createConsoleLogger()` is the bundled console provider. Event-derived records (what each domain
 event means) come from the separate opt-in package `@salesforce/chat-sdk-logging-events`.
 

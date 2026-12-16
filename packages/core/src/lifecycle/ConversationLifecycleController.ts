@@ -5,6 +5,7 @@ import type {
 import type { InstanceCoordinator } from '../adapters/InstanceCoordinator';
 import type { ConnectionStatus } from '../adapters/StateAdapter';
 import type { DomainEvent } from '../events/DomainEvent';
+import { buildConversationStartedEvent } from '../events/conversationStarted';
 import { ApiError } from '../http/ApiError';
 import type { ChatClient } from '../ChatClient';
 import type { ConversationIdStorage } from './ConversationIdStorage';
@@ -23,10 +24,15 @@ import { ConversationResumeError, selectResumableConversation } from './conversa
  */
 export type LifecycleStatus = 'idle' | 'connecting' | 'ready' | 'ended' | 'error';
 
+/** The state of a {@link ConversationLifecycleController} at one moment. */
 export interface ConversationLifecycleSnapshot {
+  /** Where the controller is in its lifecycle. */
   status: LifecycleStatus;
-  /** The active (or most recently active) conversation id; stale while `ended`. */
+  /** The active (or most recently active) conversation id; stale while `ended`. Until the claim
+   * settles, it is the stored id or a generated placeholder, not the id from the `conversationId`
+   * option. */
   conversationId: string;
+  /** Why the bootstrap or restart failed. `null` unless `status` is `'error'`. */
   error: Error | null;
   /** What the server-side resume decided on the initial bootstrap. `null` until it has run, and
    * always `null` without the `resume` option. */
@@ -46,14 +52,20 @@ export interface LifecycleContinuity {
  * this when you inject a `stateAdapter` (`ReduxStateAdapter` already has both methods).
  */
 export interface LifecycleStateHooks {
+  /** Sets `ChatState.connectionStatus`. */
   setConnectionStatus(status: ConnectionStatus): void;
+  /** Clears the transcript and conversation state when a conversation ends. */
   resetConversation(): void;
 }
 
+/** Options for {@link ConversationLifecycleController}. Only `client` is required. */
 export interface ConversationLifecycleControllerOptions {
+  /** The client whose conversation this controller manages. */
   client: ChatClient;
   /** Replayed once before the first connect, and cleared when a conversation ends. */
   continuity?: LifecycleContinuity;
+  /** Connection bookkeeping hooks for an injected `stateAdapter` (see {@link LifecycleStateHooks}).
+   * Omit when the client uses its default state adapter. */
   stateAdapter?: LifecycleStateHooks;
   /** Where the claimed conversation id lives. Defaults to `localStorage` (see
    * {@link createLocalConversationIdStorage}); the client's `instanceCoordinator.claim` must write
@@ -64,7 +76,7 @@ export interface ConversationLifecycleControllerOptions {
   requestOpen?: () => void;
   /** Opts in to resuming from the server on the initial bootstrap: continuation, then a list of
    * open conversations, so a stored id the server closed is never resumed and a session started
-   * by another client (e.g. ECv2) is picked up. See {@link ConversationResumeOptions}. Omitted =
+   * by another client is picked up. See {@link ConversationResumeOptions}. Omitted =
    * the stored or claimed id is trusted as is. */
   resume?: ConversationResumeOptions;
   /** Supplies the create parameters (`routingAttributes`, `language`, `conversationModes`) each
@@ -72,8 +84,21 @@ export interface ConversationLifecycleControllerOptions {
    * only when this instance actually creates (not when resuming or when a sibling won the claim),
    * so values such as prechat answers can be read late. Omitted = `create({ conversationId })`. */
   createParams?: () => ConversationCreateParams | Promise<ConversationCreateParams>;
-  /** Holds each new (non-resumed) conversation's create until {@link releaseCreate} is called,
-   * e.g. after the prechat form is submitted. The bootstrap stays `connecting` meanwhile. A
+  /** Supplies the id for each new conversation this instance creates, instead of a generated one,
+   * e.g. to correlate it with a consumer-side session. Called at create time, after any
+   * `deferCreate` hold (like `createParams`), and only when it could win: never when resuming, and
+   * never when a stored or sibling-claimed id already exists. Precedence: resumed > stored or
+   * claimed > supplied > generated (`crypto.randomUUID()`). If a sibling claims an id while this
+   * runs, the sibling's wins and a warning is logged. Ids are expected to be UUIDs (the SDK's own
+   * are); only a non-empty string is required, and a warning is logged when the value is not
+   * UUID-shaped. Return a fresh id every time: when a conversation closes its stored id is
+   * cleared, so returning the closed id again would try to create it again. A rejection or an
+   * empty string fails the bootstrap (status `error`) like a rejecting `createParams` does.
+   * Omitted = a generated id. */
+  conversationId?: () => string | Promise<string>;
+  /** Holds each new (non-resumed) conversation's create until
+   * {@link ConversationLifecycleController.releaseCreate} is called, e.g. after the prechat form
+   * is submitted. The bootstrap stays `connecting` meanwhile. A
    * resumed conversation, or one a sibling already claimed, never waits, and a sibling's claim ends
    * a wait in progress: this instance joins that conversation instead of creating one. Each release
    * covers one create, so a restart after the conversation ends waits again. Default `false`:
@@ -81,11 +106,14 @@ export interface ConversationLifecycleControllerOptions {
   deferCreate?: boolean;
 }
 
-/** The create parameters a consumer can supply; `conversationId` is always the controller's own. */
+/** The create parameters a consumer can supply. The id is not one of them: it comes from the
+ * `conversationId` option (or is generated), because it must be settled before the claim. */
 export type ConversationCreateParams = Omit<
   CreateConversationRequest,
   'conversationId' | 'esDeveloperName'
 >;
+
+const UUID_SHAPE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** Caps how many recent entries a sole-instance reconciliation fetches. */
 const RECONCILE_ENTRY_LIMIT = 50;
@@ -105,9 +133,25 @@ const RECONCILE_ENTRY_LIMIT = 50;
  * the initial bootstrap first runs a continuation exchange and lists the open conversations, and
  * resumes only an id the server reports as open (see {@link ConversationResumeOptions}).
  *
+ * Once the bootstrap settles on a conversation, the controller dispatches `conversation:started`
+ * through `client.dispatch`, so `ChatState.conversationId` is set before any message arrives. It
+ * does so when the instance resumed or joined a conversation, and when the create answered 409.
+ * After a successful create, `client.conversations.create` dispatches it instead. The new id is
+ * the one from the `conversationId` option when it is set and nothing with higher precedence
+ * (a resumed, stored, or sibling-claimed id) applies, and a generated UUID otherwise.
+ *
  * Subscribe-style API (`getSnapshot`/`subscribe`) so any framework can bind to it. Call
  * `activate()` to start listening for client events and sibling claims; it is idempotent-safe to
  * pair with the returned deactivate function (e.g. an effect cleanup).
+ *
+ * @example
+ * ```ts
+ * const controller = new ConversationLifecycleController({ client });
+ * const deactivate = controller.activate();
+ * controller.setOpen(true);
+ * controller.subscribe(() => console.log(controller.getSnapshot().status));
+ * // Later: deactivate();
+ * ```
  */
 export class ConversationLifecycleController {
   private readonly client: ChatClient;
@@ -118,6 +162,7 @@ export class ConversationLifecycleController {
   private readonly requestOpen: () => void;
   private readonly resume: ConversationResumeOptions | undefined;
   private readonly createParams: ConversationLifecycleControllerOptions['createParams'];
+  private readonly conversationIdSupplier: ConversationLifecycleControllerOptions['conversationId'];
   private readonly deferCreate: boolean;
   private readonly listeners = new Set<() => void>();
   /** Set by `releaseCreate()`; consumed by the next held create. */
@@ -136,6 +181,12 @@ export class ConversationLifecycleController {
   private activations = 0;
   private teardown: (() => void) | undefined;
 
+  /**
+   * Reads the stored conversation id (or makes a new one) for the first snapshot. It does not
+   * connect: that starts with `setOpen(true)` or `start()`.
+   *
+   * @param options - The client and optional hooks.
+   */
   constructor(options: ConversationLifecycleControllerOptions) {
     this.client = options.client;
     this.coordinator = options.client.instanceCoordinator;
@@ -145,6 +196,7 @@ export class ConversationLifecycleController {
     this.requestOpen = options.requestOpen ?? (() => {});
     this.resume = options.resume;
     this.createParams = options.createParams;
+    this.conversationIdSupplier = options.conversationId;
     this.deferCreate = options.deferCreate ?? false;
     this.snapshot = {
       status: 'idle',
@@ -154,8 +206,15 @@ export class ConversationLifecycleController {
     };
   }
 
+  /** Returns the current snapshot. It is the same object until the state changes. */
   readonly getSnapshot = (): ConversationLifecycleSnapshot => this.snapshot;
 
+  /**
+   * Registers `listener` to run after every snapshot change.
+   *
+   * @param listener - Called with no arguments. Read the new state with `getSnapshot`.
+   * @returns A function that removes the listener.
+   */
   readonly subscribe = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
     return () => {
@@ -189,7 +248,9 @@ export class ConversationLifecycleController {
   }
 
   /** Tells the controller whether the host UI is open. Bootstraps on the first open, and restarts
-   * on a later closed -> open transition if the conversation ended in the meantime. */
+   * on a later closed -> open transition if the conversation ended in the meantime.
+   *
+   * @param isOpen - Whether the host UI is open now. */
   setOpen(isOpen: boolean): void {
     this.isOpen = isOpen;
     if (isOpen && (this.snapshot.status === 'idle' || this.snapshot.status === 'ended')) {
@@ -313,15 +374,44 @@ export class ConversationLifecycleController {
     return conversationId;
   }
 
-  /** `create()` is only called by the instance that generated the winning candidate. A stored id,
-   * a resumed id or a lost race names a conversation that already exists, and creating it again
+  /** The id this instance puts forward for the claim: the resumed one, else the consumer-supplied
+   * one, else a generated one. A stored id always wins the claim, so the supplier is not called
+   * (it may have side effects) and a generated placeholder stands in. `supplied` reports whether
+   * the consumer's id is the candidate. */
+  private async pickCandidate(
+    resumeId: string | null,
+  ): Promise<{ candidate: string; supplied: boolean }> {
+    if (resumeId) {
+      return { candidate: resumeId, supplied: false };
+    }
+    if (!this.conversationIdSupplier || this.storage.get()) {
+      return { candidate: crypto.randomUUID(), supplied: false };
+    }
+    const candidate = await this.conversationIdSupplier();
+    if (typeof candidate !== 'string' || candidate.trim() === '') {
+      throw new Error('The conversationId option must return a non-empty string');
+    }
+    if (!UUID_SHAPE.test(candidate)) {
+      this.client.logger.log({
+        level: 'warn',
+        area: 'lifecycle.claim',
+        message: 'The supplied conversation id is not UUID-shaped; using it anyway',
+        context: { suppliedConversationId: candidate },
+      });
+    }
+    return { candidate, supplied: true };
+  }
+
+  /** `create()` is only called by the instance whose candidate won the claim. A stored id, a
+   * resumed id or a lost race names a conversation that already exists, and creating it again
    * would 409 every time (noisy in the browser console even when caught). */
   private async claimAndCreate(resumeId: string | null): Promise<string> {
-    const candidate = resumeId ?? crypto.randomUUID();
     // A resumed conversation already exists on the server, so it never waits for prechat; nor does
     // one a sibling has claimed (before or during the wait), which the claim below joins.
     const holdsCreate = !resumeId && this.deferCreate;
     const released = holdsCreate && (await this.awaitCreateRelease(true));
+    // After the hold, so a supplied id is read as late as `createParams`.
+    const { candidate, supplied } = await this.pickCandidate(resumeId);
     const conversationId = await this.coordinator.claim(candidate);
     this.update({ conversationId });
     const creates = !resumeId && conversationId === candidate;
@@ -335,6 +425,15 @@ export class ConversationLifecycleController {
           : 'Joined a conversation that already exists (stored or claimed by another instance)',
       context: { conversationId, outcome: resumeId ? 'resumed' : creates ? 'created' : 'joined' },
     });
+    if (supplied && conversationId !== candidate) {
+      this.client.logger.log({
+        level: 'warn',
+        area: 'lifecycle.claim',
+        message:
+          'Another instance claimed a conversation first; ignoring the id from the conversationId option',
+        context: { conversationId, suppliedConversationId: candidate },
+      });
+    }
     if (creates) {
       if (holdsCreate && !released) {
         // The hold was skipped to join, but the claim came back as this instance's own (e.g. the
@@ -354,8 +453,12 @@ export class ConversationLifecycleController {
           message: 'Conversation already existed on create (409); continuing',
           context: { conversationId },
         });
+        this.client.dispatch(buildConversationStartedEvent(conversationId));
       }
+    } else {
+      this.client.dispatch(buildConversationStartedEvent(conversationId));
     }
+    // A successful create needs no dispatch here: `conversations.create` announces it itself.
     return conversationId;
   }
 

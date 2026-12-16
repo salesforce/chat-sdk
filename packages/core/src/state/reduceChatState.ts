@@ -20,11 +20,20 @@ export interface StateSlice<
   Slice = unknown,
   Ev extends ExtensionEvent = DomainEvent,
 > {
+  /** The name of the slice. Its state is stored at `ChatState.ext[key]`. */
   key: Key;
   /** Set to replace an earlier slice with the same `key` (a later plugin's wins) instead of
    * failing. Without it a duplicate key is a configuration error, so collisions stay deliberate. */
   override?: boolean;
+  /** The value of the slice before any event arrives. */
   initial: Slice;
+  /**
+   * Computes the next value of the slice for one event.
+   *
+   * @param slice - The current value of the slice.
+   * @param event - The event to apply. Ignore the types the slice does not use.
+   * @returns The next value, or `slice` itself (same reference) when the event changes nothing.
+   */
   reduce(slice: Slice, event: DomainEvent | Ev): Slice;
 }
 
@@ -32,7 +41,11 @@ export interface StateSlice<
 export type AnyStateSlice = StateSlice<string, unknown, ExtensionEvent>;
 
 /** A fresh, empty {@link ChatState}: no conversation, no messages, `disconnected`. With `slices`,
- * `ext` starts with each slice's `initial` value; otherwise it is `{}`. */
+ * `ext` starts with each slice's `initial` value; otherwise it is `{}`.
+ *
+ * @param slices - Plugin state slices to seed under `ext`.
+ * @returns The initial state.
+ */
 export function createInitialChatState(slices: readonly AnyStateSlice[] = []): ChatState {
   const ext: Record<string, unknown> = {};
   for (const slice of slices) {
@@ -64,12 +77,20 @@ const STATE_AFFECTING_EVENT_TYPES: ReadonlySet<DomainEvent['type']> = new Set([
   'queue:position',
   'routing:result',
   'session:statusChanged',
+  'conversation:started',
   'conversation:closed',
   'auth:sessionDiscarded',
 ]);
 
-/** Whether {@link reduceChatState} may change state for `event` (see
- * {@link STATE_AFFECTING_EVENT_TYPES}). */
+/** Whether {@link reduceChatState} may change state for `event`. That holds for the event types
+ * `message`, `streaming:token`, `typing:started`, `typing:stopped`, `participant:changed`,
+ * `delivery:ack`, `read:ack`, `queue:position`, `routing:result`, `session:statusChanged`,
+ * `conversation:started`, `conversation:closed`, and `auth:sessionDiscarded`.
+ *
+ * @param event - The event to check.
+ * @returns `false` when the event is a guaranteed no-op for core state. Plugin state slices are
+ * not considered.
+ */
 export function affectsChatState(event: DomainEvent): boolean {
   return STATE_AFFECTING_EVENT_TYPES.has(event.type);
 }
@@ -118,10 +139,13 @@ function withAppendedToken(message: ChatStateMessage, tokenText: string): ChatSt
  * on the message whose `entryId` they name; an ack for an unknown entry is dropped, not queued. A
  * `streaming:token` appends its text to the message with `targetMessageIdentifier`, creating a
  * placeholder if none exists yet; it only sets `conversationId` when it creates that placeholder.
+ * `conversation:started` sets `conversationId` without touching anything else, so the id is known
+ * from the start of a new chat; repeats for the same id are no-ops.
  *
  * @param state - Current state.
  * @param event - Domain event to apply.
  * @param context - Non-derivable inputs (the current time); see {@link ReduceChatStateContext}.
+ * @returns The next state, or `state` itself when nothing changed.
  */
 export function reduceChatState(
   state: ChatState,
@@ -284,6 +308,10 @@ function reduceCore(
       return state.sessionStatus === event.payload.sessionStatus
         ? state
         : { ...state, sessionStatus: event.payload.sessionStatus };
+    case 'conversation:started':
+      return state.conversationId === event.conversationId
+        ? state
+        : { ...state, conversationId: event.conversationId };
     case 'conversation:closed':
       return state.connectionStatus === 'disconnected'
         ? state

@@ -42,6 +42,16 @@ class InMemoryEndpoint implements PrimaryEndpoint {
  * A connected pair of endpoints in one JS context: hand `primary` to `PrimaryHost.attach()` and
  * `secondary` to `SecondaryClient`. Messages are structured-cloned and delivered asynchronously,
  * as over a `MessagePort`. For tests, and for two clients that share a context.
+ *
+ * @returns The two connected endpoints. A message sent on one is delivered to the other.
+ * @example
+ * ```ts
+ * const { primary, secondary } = createInMemoryLink();
+ * const host = servePrimary(client);
+ * host.attach(primary);
+ * const secondaryClient = new SecondaryClient(secondary);
+ * await secondaryClient.connect();
+ * ```
  */
 export function createInMemoryLink(): { primary: PrimaryEndpoint; secondary: PrimaryEndpoint } {
   const primary = new InMemoryEndpoint();

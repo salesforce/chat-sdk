@@ -9,6 +9,7 @@ import { resolveAuthErrorStatuses } from '../http/authErrorStatuses';
 import type { Logger } from '../logging/Logger';
 import { NOOP_LOGGER } from '../logging/Logger';
 
+/** Options for {@link AuthRecoveryController}. `ChatClient` fills these in itself. */
 export interface AuthRecoveryControllerOptions {
   /** Subscribes to matching domain events; typically a thin wrapper around
    * `ListenerRegistry.addEventListener` that drops the `api` argument this controller doesn't
@@ -17,12 +18,17 @@ export interface AuthRecoveryControllerOptions {
     matchCriteria: MatchCriteria,
     listener: (event: DomainEvent) => void,
   ) => () => void;
+  /** Source of the token to revoke during automatic recovery. Without it, nothing is revoked. */
   authAdapter?: AuthAdapter;
   /** Feeds a new domain event (`auth:sessionDiscarded`) through the same middleware/registry path
    * every other event takes — typically `ChatClient`'s `dispatchThroughMiddleware`. */
   dispatch: (event: DomainEvent) => void;
+  /** Tears down the event stream before the session is discarded. */
   disconnect: () => void;
+  /** Reopens the event stream after the session is discarded. */
   connect: () => Promise<void>;
+  /** Consumer handler that runs first. Return `{ handled: true }` to skip automatic recovery. See
+   * `ChatClientOptions.onAuthError`. */
   onAuthError?: (
     error: TransportErrorDomainEvent,
   ) => AuthErrorHandling | void | Promise<AuthErrorHandling | void>;
@@ -30,7 +36,7 @@ export interface AuthRecoveryControllerOptions {
    * no-op; `ChatClient` passes its registered `Logger`. */
   logger?: Logger;
   /** Statuses (HTTP `apiError.status` or SSE `code`) that count as an auth failure. Defaults to
-   * `[401, 403]`; `ChatClient` passes its own `authErrorStatuses`. */
+   * {@link DEFAULT_AUTH_ERROR_STATUSES}; `ChatClient` passes its own `authErrorStatuses`. */
   authErrorStatuses?: readonly number[];
 }
 
@@ -48,6 +54,9 @@ export interface AuthRecoveryControllerOptions {
  * replays the failed request (see `HttpClientOptions.replayOnAuthError`), and only reports the
  * failure here — and therefore discards the session — when that refresh fails or the replay is
  * rejected again.
+ *
+ * `ChatClient` creates and wires this controller itself. Applications normally do not construct it
+ * directly.
  */
 export class AuthRecoveryController {
   private readonly options: AuthRecoveryControllerOptions;
@@ -55,6 +64,11 @@ export class AuthRecoveryController {
   private readonly authErrorStatuses: ReadonlySet<number>;
   private recovering = false;
 
+  /**
+   * Subscribes to `transport:error` events right away. There is no way to unsubscribe.
+   *
+   * @param options - The hooks into the client this controller drives.
+   */
   constructor(options: AuthRecoveryControllerOptions) {
     this.options = options;
     this.logger = options.logger ?? NOOP_LOGGER;

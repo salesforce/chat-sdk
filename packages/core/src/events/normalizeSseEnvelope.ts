@@ -35,6 +35,10 @@ function parseEntryPayload(entryPayload: string | object): JsonValue {
  * API's forward-compatibility contract, an unrecognized `entryType` (or a payload that is
  * missing or fails to parse as JSON) must never throw — both cases fall through to the `unknown` domain event so
  * consumers can still observe/log/route entries this SDK version doesn't model yet.
+ *
+ * @param envelope - The envelope of one conversation entry, from the stream or REST.
+ * @returns The domain event whose `type` matches the entry type. An unrecognized entry type, or a
+ * payload that is missing or is not valid JSON, gives an `unknown` event instead of an error.
  */
 export function normalizeSseEnvelope(envelope: SseEnvelope): DomainEvent {
   const { conversationId, conversationEntry } = envelope;

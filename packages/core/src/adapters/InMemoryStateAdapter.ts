@@ -13,17 +13,26 @@ export class InMemoryStateAdapter implements StateAdapter {
   private readonly slices: readonly AnyStateSlice[];
   private readonly listeners = new Set<(state: ChatState) => void>();
 
-  /** @param options.slices Plugin state slices to compose under `ChatState.ext` (see
+  /** @param options.slices - Plugin state slices to compose under `ChatState.ext` (see
    * {@link reduceChatState}); none by default, leaving `ext` as `{}`. */
   constructor(options: { slices?: readonly AnyStateSlice[] } = {}) {
     this.slices = options.slices ?? [];
     this.state = createInitialChatState(this.slices);
   }
 
+  /** Returns the current snapshot. Returns the same object until the state changes, because
+   * React's `useSyncExternalStore` (used by `@salesforce/chat-sdk-react`) relies on a stable
+   * reference. */
   getSnapshot(): ChatState {
     return this.state;
   }
 
+  /**
+   * Registers a listener that is called with the new state after each change.
+   *
+   * @param listener - Called with the new {@link ChatState}.
+   * @returns A function that removes the listener.
+   */
   subscribe(listener: (state: ChatState) => void): () => void {
     this.listeners.add(listener);
     return () => {
@@ -31,16 +40,27 @@ export class InMemoryStateAdapter implements StateAdapter {
     };
   }
 
-  /** Sets connection status directly; called by the client around `connect()`/`disconnect()`
-   * rather than being derived from a domain event, since connection lifecycle isn't itself
-   * modeled as an SSE entry type. */
+  /**
+   * Sets connection status directly and notifies subscribers. The client calls it around
+   * `connect()`/`disconnect()` rather than deriving the status from a domain event, since
+   * connection lifecycle isn't itself modeled as an SSE entry type.
+   *
+   * @param status - The new connection status.
+   */
   setConnectionStatus(status: ConnectionStatus): void {
     this.update({ ...this.state, connectionStatus: status });
   }
 
-  /** Intended to be wired up via `client.addEventListener({ predicate: () => true }, (event) =>
+  /**
+   * Applies a domain event to the state with {@link reduceChatState}. Subscribers are notified
+   * only if the state changed.
+   *
+   * Intended to be wired up via `client.addEventListener({ predicate: () => true }, (event) =>
    * stateAdapter.handleDomainEvent(event))` so this adapter stays a plain consumer of the same
-   * event registry every other listener uses. */
+   * event registry every other listener uses.
+   *
+   * @param event - The domain event to apply.
+   */
   handleDomainEvent(event: DomainEvent): void {
     const next = reduceChatState(this.state, event, {
       now: Date.now(),

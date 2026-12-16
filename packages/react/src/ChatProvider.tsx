@@ -3,10 +3,12 @@ import type { ReactElement, ReactNode } from 'react';
 import type { ChatClient } from '@salesforce/chat-sdk-core';
 import { ChatContext } from './ChatContext';
 
+/** Props for {@link ChatProvider}. */
 export interface ChatProviderProps {
-  /** An already-constructed {@link ChatClient}. The provider never constructs a client
-   * itself — the consumer chooses/wires whatever `AuthAdapter`/`StateAdapter` it needs and passes
-   * the instance in here. */
+  /** An already-constructed {@link @salesforce/chat-sdk-core!ChatClient}. The provider never
+   * constructs a client itself — the consumer chooses/wires whatever `AuthAdapter`/`StateAdapter`
+   * it needs and passes the instance in here. Hooks and components below the provider read it
+   * through `useChatClient`. */
   client: ChatClient;
   /**
    * Whether the provider should call `client.connect()` on mount and `client.disconnect()` on
@@ -19,13 +21,28 @@ export interface ChatProviderProps {
    * (`ChatClientOptions.logger`).
    */
   autoConnect?: boolean;
+  /** The React tree that can read the client. */
   children: ReactNode;
 }
 
 /**
- * Makes an already-constructed {@link ChatClient} available to `useChatClient`
- * and every hook/component built on top of it. Does not construct the client — see
- * {@link ChatProviderProps.client}.
+ * Makes an already-constructed {@link @salesforce/chat-sdk-core!ChatClient} available to
+ * `useChatClient` and every hook/component built on top of it. Does not construct the client —
+ * see {@link ChatProviderProps.client}.
+ *
+ * With `autoConnect` (the default), the provider calls `client.connect()` when it mounts and
+ * `client.disconnect()` when it unmounts or when `client` changes. It renders `children` and no
+ * markup of its own.
+ *
+ * @param props - See {@link ChatProviderProps}.
+ * @returns The `children`, wrapped in the context provider.
+ *
+ * @example
+ * ```tsx
+ * <ChatProvider client={client}>
+ *   <MessageList>{(messages) => messages.map((m) => <Row key={m.id} message={m} />)}</MessageList>
+ * </ChatProvider>
+ * ```
  */
 export function ChatProvider({
   client,

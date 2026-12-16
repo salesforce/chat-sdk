@@ -3,7 +3,9 @@ export const DEFAULT_CONVERSATION_ID_KEY = 'chat:claim';
 
 /** Where the claimed conversation id lives, readable by every instance that shares it. */
 export interface ConversationIdStorage {
+  /** Returns the stored conversation id, or `null` when there is none. */
   get(): string | null;
+  /** Removes the stored id. */
   remove(): void;
   /** Notifies when *another* instance sets or removes the id (`null` = removed). */
   subscribe(listener: (id: string | null) => void): () => void;
@@ -24,8 +26,14 @@ interface BrowserLike {
   removeEventListener(type: 'storage', listener: (event: StorageEventLike) => void): void;
 }
 
-/** `localStorage`-backed storage; cross-instance changes arrive through the `storage` event,
- * which the browser only fires in other documents. Safe where storage or `window` is missing. */
+/**
+ * `localStorage`-backed storage; cross-instance changes arrive through the `storage` event,
+ * which the browser only fires in other documents. Safe where storage or `window` is missing:
+ * `get` then returns `null`, and `remove` and `subscribe` do nothing.
+ *
+ * @param key - The `localStorage` key. Defaults to {@link DEFAULT_CONVERSATION_ID_KEY}.
+ * @returns A storage object bound to that key.
+ */
 export function createLocalConversationIdStorage(
   key: string = DEFAULT_CONVERSATION_ID_KEY,
 ): ConversationIdStorage {

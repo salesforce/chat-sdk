@@ -6,6 +6,7 @@
 export interface RequestHeaderContext {
   /** Name of the operation (core or plugin-declared); `undefined` for a raw `PluginContext.request`. */
   operation: string | undefined;
+  /** HTTP method of the request. */
   method: string;
   /** Path relative to the API base path. */
   path: string;
@@ -28,13 +29,26 @@ export interface RequestHeaderContribution {
   headers(context: RequestHeaderContext): Record<string, string> | undefined;
 }
 
-/** A {@link RequestHeaderContribution} tagged with the plugin that contributed it (for errors). */
+/**
+ * A {@link RequestHeaderContribution} tagged with the plugin that contributed it (for errors).
+ *
+ * @internal
+ */
 export interface RequestHeaderProvider extends RequestHeaderContribution {
+  /** Name of the plugin that contributed the hook. */
   plugin: string;
 }
 
-/** Thrown (rejecting the request) when a header hook returns a header it did not declare. */
+/**
+ * Thrown (rejecting the request) when a header hook returns a header it did not declare.
+ *
+ * @internal
+ */
 export class UndeclaredRequestHeaderError extends Error {
+  /**
+   * @param plugin - Name of the plugin whose hook returned the header.
+   * @param header - The header name that is missing from `names`.
+   */
   constructor(plugin: string, header: string) {
     super(
       `Plugin "${plugin}" returned header "${header}" from its request-header hook without declaring it in "names".`,
@@ -43,7 +57,11 @@ export class UndeclaredRequestHeaderError extends Error {
   }
 }
 
-/** Runs every provider and merges the results. Names were validated for uniqueness at assembly. */
+/**
+ * Runs every provider and merges the results. Names were validated for uniqueness at assembly.
+ *
+ * @internal
+ */
 export function resolvePluginHeaders(
   providers: readonly RequestHeaderProvider[],
   context: RequestHeaderContext,
@@ -61,7 +79,11 @@ export function resolvePluginHeaders(
   return merged;
 }
 
-/** Sets `name` on `headers`, replacing any existing entry that differs only by case. */
+/**
+ * Sets `name` on `headers`, replacing any existing entry that differs only by case.
+ *
+ * @internal
+ */
 export function setHeader(headers: Record<string, string>, name: string, value: string): void {
   const key = name.toLowerCase();
   for (const existing of Object.keys(headers)) {

@@ -16,6 +16,12 @@ const CONSOLE_METHOD: Record<LogLevel, 'debug' | 'info' | 'warn' | 'error'> = {
  *
  * Not intended for production — see `ChatClientOptions.logger`'s doc comment for how to register a
  * provider better suited to it (e.g. one that forwards to O11y).
+ *
+ * @returns A {@link Logger} that writes to `console`.
+ * @example
+ * ```ts
+ * const client = new ChatClient({ ...options, logger: createConsoleLogger() });
+ * ```
  */
 export function createConsoleLogger(): Logger {
   return {

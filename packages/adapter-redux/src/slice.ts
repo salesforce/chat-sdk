@@ -12,6 +12,7 @@ import {
 } from '@salesforce/chat-sdk-core';
 import type { PublicParticipantDetails, Uuid } from '@salesforce/chat-sdk-types';
 
+/** One message in the chat state. This is the same type as core's `ChatStateMessage`. */
 export type ChatStateMessage = CoreChatStateMessage;
 
 /**
@@ -30,11 +31,19 @@ export type ChatState = CoreChatState;
  * through `registerSlices` (followed by a `slicesRegistered` dispatch that seeds `ext`).
  */
 export interface SliceRegistry {
+  /** The registered plugin state slices. Do not write to it directly; use
+   * {@link ReduxStateAdapter.registerSlices}. */
   slices: readonly AnyStateSlice[];
 }
 
-/** Creates a {@link SliceRegistry}, optionally pre-populated (same shape as
- * `InMemoryStateAdapter`'s `slices` option). */
+/**
+ * Creates a {@link SliceRegistry}, optionally pre-populated (same shape as
+ * `InMemoryStateAdapter`'s `slices` option).
+ *
+ * @param slices - Plugin state slices to register at the start. Defaults to none.
+ * @returns A new registry. Pass the same registry to `createChatSlice` and
+ * `createReduxStateAdapter`.
+ */
 export function createSliceRegistry(slices: readonly AnyStateSlice[] = []): SliceRegistry {
   return { slices };
 }
@@ -43,6 +52,12 @@ export function createSliceRegistry(slices: readonly AnyStateSlice[] = []): Slic
  * Builds the chat slice. Pass a `registry` to compose plugin state slices under `state.ext`
  * exactly as `InMemoryStateAdapter` does; without one, `ext` stays `{}`. Use one registry per
  * store: the reducer reads it live.
+ *
+ * The slice is named `chat`. Its actions are `domainEventReceived`, `connectionStatusChanged`,
+ * `conversationReset`, and `slicesRegistered`.
+ *
+ * @param registry - The plugin slice registry. Defaults to an empty one.
+ * @returns A Redux Toolkit slice. Mount `slice.reducer` at `state.chat`.
  */
 export function createChatSlice(registry: SliceRegistry = createSliceRegistry()) {
   return createSlice({
@@ -63,6 +78,7 @@ export function createChatSlice(registry: SliceRegistry = createSliceRegistry())
           return { payload: { event, now: Date.now() } };
         },
       },
+      /** Stores the new `ConnectionStatus` in `state.connectionStatus`. */
       connectionStatusChanged(state, action: PayloadAction<ConnectionStatus>) {
         state.connectionStatus = action.payload;
       },
@@ -102,20 +118,38 @@ export function createChatSlice(registry: SliceRegistry = createSliceRegistry())
  * {@link createChatSlice}. */
 export const chatSlice = createChatSlice();
 
+/**
+ * Action creators of {@link chatSlice}.
+ *
+ * - `domainEventReceived(event)` applies a `DomainEvent` through core's `reduceChatState`.
+ * - `connectionStatusChanged(status)` sets `state.connectionStatus`.
+ * - `conversationReset()` clears the conversation state (plugin slices return to their initial
+ *   value) and keeps `connectionStatus`.
+ * - `slicesRegistered()` seeds `ext` entries for slices that were registered late.
+ *
+ * `ReduxStateAdapter` dispatches these for you. Dispatch them yourself only if you wire the
+ * slice into your own store without the adapter.
+ */
 export const { domainEventReceived, connectionStatusChanged, conversationReset, slicesRegistered } =
   chatSlice.actions;
 
+/** The reducer of {@link chatSlice}. Mount it in your own store (for example at `chat`) when you
+ * do not use `configureChatStore`. It uses no plugin state slices; for those, mount
+ * `createChatSlice(registry).reducer`. */
 export const chatReducer = chatSlice.reducer;
 
 /** Slice of the host store's state this package owns; `configureChatStore` mounts it at
  * `state.chat`, but a consumer wiring `chatReducer` into their own store may mount it elsewhere,
  * hence selectors below take an explicit `ChatState` rather than assuming a mount point. */
 export interface RootStateWithChat {
+  /** The chat slice state. */
   chat: ChatState;
 }
 
+/** The whole chat state (`state.chat`). */
 export const selectChatState = (state: RootStateWithChat): ChatState => state.chat;
 
+/** The current conversation id, or `null` if there is no conversation yet. */
 export const selectConversationId = (state: RootStateWithChat): Uuid | null =>
   state.chat.conversationId;
 
@@ -139,12 +173,15 @@ export const selectMessageIds = createSelector([selectMessages], (messages): Uui
   messages.map((message) => message.id),
 );
 
+/** The participants of the conversation. */
 export const selectParticipants = (state: RootStateWithChat): PublicParticipantDetails[] =>
   state.chat.participants;
 
+/** The current connection status. */
 export const selectConnectionStatus = (state: RootStateWithChat): ConnectionStatus =>
   state.chat.connectionStatus;
 
+/** The subjects (sender identifiers) of the participants that are typing now. */
 export const selectTypingParticipants = (state: RootStateWithChat): string[] =>
   state.chat.typingParticipants;
 
@@ -152,7 +189,8 @@ export const selectTypingParticipants = (state: RootStateWithChat): string[] =>
  * changes. */
 export const selectExt = (state: RootStateWithChat): PluginStateMap => state.chat.ext;
 
-/** Type of `ext[K]`: from {@link PluginStateMap} when the key is declared there, else `unknown`. */
+/** Type of `ext[K]`: from {@link @salesforce/chat-sdk-core!PluginStateMap} when the key is
+ * declared there, else `unknown`. */
 export type ExtValue<K extends string> = K extends keyof PluginStateMap
   ? PluginStateMap[K]
   : unknown;

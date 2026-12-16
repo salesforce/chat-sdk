@@ -10,7 +10,9 @@ export interface RetryInfo {
   status: number | undefined;
   /** True when the attempt failed before any response arrived (e.g. a rejected `fetch`). */
   networkError: boolean;
+  /** HTTP method of the request. */
   method: string;
+  /** Path of the request, relative to the API base path. */
   path: string;
   /** How long the client will wait before the next attempt. */
   delayMs: number;
@@ -50,6 +52,11 @@ export interface RetryOptions {
  * method using the client's policy, and an object additionally tweaks attempts/statuses. */
 export type OperationRetry = boolean | Pick<RetryOptions, 'maxAttempts' | 'retryStatuses'>;
 
+/**
+ * Retry settings after defaults are applied.
+ *
+ * @internal
+ */
 export interface ResolvedRetryPolicy {
   maxAttempts: number;
   retryStatuses: ReadonlySet<number>;
@@ -63,8 +70,12 @@ export interface ResolvedRetryPolicy {
 const IDEMPOTENT_METHODS = new Set(['GET', 'HEAD', 'PUT', 'DELETE', 'OPTIONS']);
 const NEVER_RETRIED = new Set([401, 403]);
 
-/** Merges client-level options, defaults and a request's own setting. Returns `undefined` when the
- * request must not be retried (retry not configured, disabled for it, or unsafe method). */
+/**
+ * Merges client-level options, defaults, and a request's own setting. Returns `undefined` when the
+ * request must not be retried (retry not configured, disabled for it, or unsafe method).
+ *
+ * @internal
+ */
 export function resolveRetryPolicy(
   client: RetryOptions | undefined,
   request: Pick<WireRequest, 'method' | 'retry'>,
@@ -91,8 +102,12 @@ export function resolveRetryPolicy(
   };
 }
 
-/** Parses a `Retry-After` value (delta-seconds or HTTP-date) to milliseconds from `now`, or
- * `undefined` if absent or malformed. A date in the past yields 0. */
+/**
+ * Parses a `Retry-After` value (delta-seconds or HTTP-date) to milliseconds from `now`, or
+ * `undefined` if absent or malformed. A date in the past yields 0.
+ *
+ * @internal
+ */
 export function parseRetryAfter(value: string | null, now: number): number | undefined {
   if (value === null) {
     return undefined;
@@ -109,8 +124,12 @@ export function parseRetryAfter(value: string | null, now: number): number | und
   return Number.isNaN(date) ? undefined : Math.max(0, date - now);
 }
 
-/** Wait before attempt `attempt + 1`: the capped `Retry-After` if usable, otherwise exponential
- * backoff with "equal jitter" (between half and all of `base * 2^(attempt-1)`, capped). */
+/**
+ * Wait before attempt `attempt + 1`: the capped `Retry-After` if usable, otherwise exponential
+ * backoff with "equal jitter" (between half and all of `base * 2^(attempt-1)`, capped).
+ *
+ * @internal
+ */
 export function computeRetryDelay(
   policy: ResolvedRetryPolicy,
   attempt: number,
@@ -125,7 +144,11 @@ export function computeRetryDelay(
   return { delayMs: ceiling / 2 + (policy.random() * ceiling) / 2, fromRetryAfter: false };
 }
 
-/** Resolves after `ms`, or rejects with the signal's reason as soon as it aborts. */
+/**
+ * Resolves after `ms`, or rejects with the signal's reason as soon as it aborts.
+ *
+ * @internal
+ */
 export function abortableDelay(ms: number, signal: AbortSignal | undefined): Promise<void> {
   if (signal?.aborted) {
     return Promise.reject(signal.reason);

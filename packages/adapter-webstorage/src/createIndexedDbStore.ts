@@ -29,6 +29,14 @@ function runRequest<T>(request: IDBRequest<T>): Promise<T> {
  *
  * Opens the database lazily, once, on first use, and reuses that connection for every subsequent
  * call — `indexedDb.open` is comparatively expensive to repeat per operation.
+ *
+ * Data goes in a database named `chat:continuity` (object store `continuity`). `getItem` resolves
+ * `null` when the key is missing or the stored value is not a string. Each method rejects if the
+ * database cannot be opened or the request fails.
+ *
+ * @param indexedDb - The `IDBFactory` to open the database with. Defaults to
+ * `globalThis.indexedDB`.
+ * @returns An {@link AsyncKeyValueStore} backed by IndexedDB.
  */
 export function createIndexedDbStore(
   indexedDb: IDBFactory = globalThis.indexedDB,

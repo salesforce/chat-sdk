@@ -34,9 +34,10 @@ Set these Vite env vars (e.g. in `examples/react-client/.env.local`) before runn
 | `VITE_ORG_ID`            | `orgId` — 15/18-char Salesforce org ID                                                                 | `00Dxx0000000001` (mock-server placeholder) |
 | `VITE_ES_DEVELOPER_NAME` | `esDeveloperName` — Embedded Service deployment API name (must have `deploymentType: "Custom Client"`) | `ExampleReactClientDeployment`              |
 
-This uses `createDevAuthAdapter({ mode: 'unauthenticated', ... })`, which calls Salesforce's
-unauthenticated/guest access-token endpoint directly from the browser — fine for prototyping
-against a real org, but see that adapter's doc comment: it's dev-only, never production.
+This uses `createGuestAuthAdapter({ ... })`, which calls Salesforce's unauthenticated/guest
+access-token endpoint directly from the browser, the way an anonymous visitor does. It is a
+supported production path for guest chats; if your deployment has reCAPTCHA enabled, also pass
+`getCaptchaToken` (see the adapter's doc comment).
 
 ## What this demonstrates
 
@@ -47,10 +48,8 @@ against a real org, but see that adapter's doc comment: it's dev-only, never pro
 - The message list and typing indicator use the headless render-prop components from
   `@salesforce/chat-sdk-react` (`MessageList`, `TypingIndicator`), which read through the
   client's active `StateAdapter` (the Redux adapter, transparently). The composer intentionally
-  does _not_ use `<Composer>` — see the doc comment on `ChatWidget.tsx` for why (its
-  auto-derived `conversationId` stays `null` until the first inbound message, too late for this
-  demo's first outbound send) — and instead wires a plain `<input>` to `useSendMessage()` with an
-  explicitly-generated conversation ID.
+  does _not_ use `<Composer>` — see the doc comment on `ChatWidget.tsx` — and instead wires a
+  plain `<input>` to `useSendMessage()` with an explicitly-passed conversation ID.
 - The connection-status pill in the header instead reads `useSelector(selectConnectionStatus)`
   directly off the `react-redux` store — bypassing the SDK's own hooks — to prove the Redux
   adapter really is dispatching into the store a host app could otherwise read directly. See the

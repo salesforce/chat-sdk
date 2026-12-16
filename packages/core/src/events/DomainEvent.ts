@@ -18,90 +18,149 @@ import type { ApiError as ApiErrorLike } from '../http/ApiError';
 
 /** Fields present on every domain event, regardless of `type`. */
 interface BaseDomainEvent {
+  /** The conversation the event belongs to. */
   conversationId: Uuid;
   /** The raw SSE envelope this event was derived from, if any — kept for consumers that need
    * access to fields this SDK doesn't normalize (e.g. `channelPlatformKey`). Absent for events
-   * synthesized from REST responses rather than SSE (currently none, but keeps the shape honest
-   * for `transport:error`, which can fire from either transport). */
+   * synthesized locally with nothing to derive one from, such as `conversation:started`, whose
+   * missing envelope is also what keeps it tab-local. */
   sourceEnvelope?: SseEnvelope;
 }
 
+/** A message entry arrived, or this client sent one (see `messages.send`). It adds the message to
+ * `ChatState.messages`, or replaces the message with the same id. */
 export interface MessageDomainEvent extends BaseDomainEvent {
+  /** Event type discriminant, always `'message'`. */
   type: 'message';
+  /** The message entry, including its `abstractMessage`. */
   payload: MessageEntryPayload;
 }
 
+/** A participant started typing. It adds the sender to `ChatState.typingParticipants`. */
 export interface TypingStartedDomainEvent extends BaseDomainEvent {
+  /** Event type discriminant, always `'typing:started'`. */
   type: 'typing:started';
+  /** The typing indicator entry. */
   payload: TypingIndicatorEntryPayload;
 }
 
+/** A participant stopped typing. It removes the sender from `ChatState.typingParticipants`. */
 export interface TypingStoppedDomainEvent extends BaseDomainEvent {
+  /** Event type discriminant, always `'typing:stopped'`. */
   type: 'typing:stopped';
+  /** The typing indicator entry. */
   payload: TypingIndicatorEntryPayload;
 }
 
+/** Participants joined or left the conversation. It updates `ChatState.participants`. */
 export interface ParticipantChangedDomainEvent extends BaseDomainEvent {
+  /** Event type discriminant, always `'participant:changed'`. */
   type: 'participant:changed';
+  /** The participants that were added or removed. */
   payload: ParticipantChangedEntryPayload;
 }
 
+/** The routing of the conversation produced a result. It sets `ChatState.routingResult` and
+ * clears `ChatState.queuePosition`. */
 export interface RoutingResultDomainEvent extends BaseDomainEvent {
+  /** Event type discriminant, always `'routing:result'`. */
   type: 'routing:result';
+  /** The routing result entry. */
   payload: RoutingResultEntryPayload;
 }
 
 /** Work was routed to an agent or bot. Informational: it does not change `ChatState`. */
 export interface RoutingWorkResultDomainEvent extends BaseDomainEvent {
+  /** Event type discriminant, always `'routing:workResult'`. */
   type: 'routing:workResult';
+  /** The routing work result entry. */
   payload: RoutingWorkResultEntryPayload;
 }
 
 /** A transient "working on it" update (e.g. an agent action running). Informational: it does not
  * change `ChatState`; show it while the matching reply is pending. */
 export interface ProgressIndicatorDomainEvent extends BaseDomainEvent {
+  /** Event type discriminant, always `'progress:indicator'`. */
   type: 'progress:indicator';
+  /** The progress indicator entry. */
   payload: ProgressIndicatorEntryPayload;
 }
 
+/** The status of the messaging session changed. It sets `ChatState.sessionStatus`. */
 export interface SessionStatusChangedDomainEvent extends BaseDomainEvent {
+  /** Event type discriminant, always `'session:statusChanged'`. */
   type: 'session:statusChanged';
+  /** The new session status. */
   payload: SessionStatusChangedEntryPayload;
 }
 
+/** A token of a message that is still being streamed. It appends the token text to the message
+ * it targets, and creates that message if it does not exist yet. */
 export interface StreamingTokenDomainEvent extends BaseDomainEvent {
+  /** Event type discriminant, always `'streaming:token'`. */
   type: 'streaming:token';
+  /** The streaming token entry. */
   payload: StreamingTokenEntryPayload;
 }
 
+/** The position of the conversation in the queue changed. It sets `ChatState.queuePosition`. */
 export interface QueuePositionDomainEvent extends BaseDomainEvent {
+  /** Event type discriminant, always `'queue:position'`. */
   type: 'queue:position';
+  /** The new queue position. */
   payload: QueuePositionEntryPayload;
 }
 
+/** A message was delivered. It sets `deliveredAt` on the message with that entry id. */
 export interface DeliveryAckDomainEvent extends BaseDomainEvent {
+  /** Event type discriminant, always `'delivery:ack'`. */
   type: 'delivery:ack';
+  /** The acknowledgement, naming the acknowledged entry. */
   payload: AcknowledgementEntryPayload;
 }
 
+/** A message was read. It sets `readAt` on the message with that entry id. */
 export interface ReadAckDomainEvent extends BaseDomainEvent {
+  /** Event type discriminant, always `'read:ack'`. */
   type: 'read:ack';
+  /** The acknowledgement, naming the acknowledged entry. */
   payload: AcknowledgementEntryPayload;
 }
 
+/** The conversation was closed. It sets `ChatState.connectionStatus` to `disconnected`. The SDK
+ * does not create a new conversation: listen for this event to start one. */
 export interface ConversationClosedDomainEvent extends BaseDomainEvent {
+  /** Event type discriminant, always `'conversation:closed'`. */
   type: 'conversation:closed';
+  /** The closed conversation: its routing status, or only its identifier. */
   payload: ConversationRoutingStatusResponse | { conversationIdentifier: Uuid };
 }
 
 /**
- * Fires on any HTTP 401/403 {@link import('../http/ApiError').ApiError} or an SSE auth
+ * A conversation became the active one, before any message or streaming token. It sets
+ * `ChatState.conversationId`. The lifecycle controller dispatches it after it claims an id (whether
+ * it created, joined, or resumed that conversation), and `client.conversations.create` dispatches
+ * it once a create succeeds. It is how `ChatState.conversationId` (and so every secondary that
+ * mirrors it) learns the id from the start of a new chat. The SDK synthesizes it locally, so
+ * `buildConversationStartedEvent` omits the optional `sourceEnvelope` key entirely, and cross-tab
+ * relay and persistence (both keyed on an entry identifier from the envelope) neither relay nor
+ * store it.
+ */
+export interface ConversationStartedDomainEvent extends BaseDomainEvent {
+  /** Event type discriminant, always `'conversation:started'`. */
+  type: 'conversation:started';
+}
+
+/**
+ * Fires on any HTTP 401/403 {@link ApiError} or an SSE auth
  * failure. This is the one domain event type that isn't derived from an SSE envelope — it's how
  * an `AuthAdapter` (or any listener) learns about token expiry without the SDK special-casing
  * auth errors at every call site.
  */
 export interface TransportErrorDomainEvent {
+  /** Event type discriminant, always `'transport:error'`. */
   type: 'transport:error';
+  /** The conversation the failure relates to, if known. */
   conversationId?: Uuid;
   /** `'sse'` covers the event-stream transport, whether SSE or an active fallback transport (see
    * `TransportFallback`; `ChatClient.activeTransport` tells them apart). */
@@ -133,6 +192,7 @@ export interface TransportErrorDomainEvent {
  * Not emitted when a consumer `onAuthError` handler resolves the failure itself.
  */
 export interface AuthSessionDiscardedDomainEvent {
+  /** Event type discriminant, always `'auth:sessionDiscarded'`. */
   type: 'auth:sessionDiscarded';
   /** The conversation id that was active when the session was discarded, if any — lets a listener
    * distinguish a plain fresh start from recovering after a specific prior conversation. Optional
@@ -148,8 +208,11 @@ export interface AuthSessionDiscardedDomainEvent {
  * observe/log/route these).
  */
 export interface UnknownDomainEvent {
+  /** Event type discriminant, always `'unknown'`. */
   type: 'unknown';
+  /** The conversation of the entry. */
   conversationId: Uuid;
+  /** The raw envelope, and the parsed entry payload (`null` when it could not be parsed). */
   payload: UnknownSseEnvelope;
 }
 
@@ -168,6 +231,7 @@ export interface UnknownDomainEvent {
  * identifier) skip it: it is transport diagnostics, not conversation state.
  */
 export interface UnrecognizedSseEventDomainEvent {
+  /** Event type discriminant, always `'sse:unrecognizedEvent'`. */
   type: 'sse:unrecognizedEvent';
   /** The frame's raw `event:` name. */
   eventName: string;
@@ -192,22 +256,41 @@ export interface UnrecognizedSseEventDomainEvent {
  * exhaustive `switch`es over `DomainEvent` should keep a `default` branch.
  */
 export interface DomainEventMap {
+  /** The `message` event: {@link MessageDomainEvent}. */
   message: MessageDomainEvent;
+  /** The `typing:started` event: {@link TypingStartedDomainEvent}. */
   'typing:started': TypingStartedDomainEvent;
+  /** The `typing:stopped` event: {@link TypingStoppedDomainEvent}. */
   'typing:stopped': TypingStoppedDomainEvent;
+  /** The `participant:changed` event: {@link ParticipantChangedDomainEvent}. */
   'participant:changed': ParticipantChangedDomainEvent;
+  /** The `routing:result` event: {@link RoutingResultDomainEvent}. */
   'routing:result': RoutingResultDomainEvent;
+  /** The `routing:workResult` event: {@link RoutingWorkResultDomainEvent}. */
   'routing:workResult': RoutingWorkResultDomainEvent;
+  /** The `progress:indicator` event: {@link ProgressIndicatorDomainEvent}. */
   'progress:indicator': ProgressIndicatorDomainEvent;
+  /** The `session:statusChanged` event: {@link SessionStatusChangedDomainEvent}. */
   'session:statusChanged': SessionStatusChangedDomainEvent;
+  /** The `streaming:token` event: {@link StreamingTokenDomainEvent}. */
   'streaming:token': StreamingTokenDomainEvent;
+  /** The `queue:position` event: {@link QueuePositionDomainEvent}. */
   'queue:position': QueuePositionDomainEvent;
+  /** The `delivery:ack` event: {@link DeliveryAckDomainEvent}. */
   'delivery:ack': DeliveryAckDomainEvent;
+  /** The `read:ack` event: {@link ReadAckDomainEvent}. */
   'read:ack': ReadAckDomainEvent;
+  /** The `conversation:started` event: {@link ConversationStartedDomainEvent}. */
+  'conversation:started': ConversationStartedDomainEvent;
+  /** The `conversation:closed` event: {@link ConversationClosedDomainEvent}. */
   'conversation:closed': ConversationClosedDomainEvent;
+  /** The `transport:error` event: {@link TransportErrorDomainEvent}. */
   'transport:error': TransportErrorDomainEvent;
+  /** The `auth:sessionDiscarded` event: {@link AuthSessionDiscardedDomainEvent}. */
   'auth:sessionDiscarded': AuthSessionDiscardedDomainEvent;
+  /** The `unknown` event: {@link UnknownDomainEvent}. */
   unknown: UnknownDomainEvent;
+  /** The `sse:unrecognizedEvent` event: {@link UnrecognizedSseEventDomainEvent}. */
   'sse:unrecognizedEvent': UnrecognizedSseEventDomainEvent;
 }
 
@@ -223,6 +306,7 @@ export type DomainEvent = DomainEventMap[keyof DomainEventMap];
  * proceed.
  */
 export interface AuthErrorHandling {
+  /** `true` when the consumer resolved the auth failure and the SDK should do nothing more. */
   handled: boolean;
 }
 
@@ -236,6 +320,8 @@ export type DomainEventType = DomainEvent['type'];
  * either augment {@link DomainEventMap} or take them from the plugin (`InferEvents`).
  */
 export interface ExtensionEvent {
+  /** The event type, for example `'example:ping'`. */
   type: string;
+  /** The conversation the event belongs to, if any. */
   conversationId?: Uuid;
 }

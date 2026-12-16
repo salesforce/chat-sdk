@@ -13,9 +13,9 @@ The official docs describe the wire protocol but don't ship a client. This SDK p
 - A small, dependency-light **core** client (HTTP + SSE transport, typed request/response
   models, a unified event-subscription API) that works in Node and browsers, with zero required
   adapters.
-- Optional **adapters** for state (Redux Toolkit), auth (REST-backend or dev-only direct
-  token calls), and session continuity (Web Storage persistence/replay, cross-tab sync via
-  `BroadcastChannel`), plus documented interfaces for writing your own.
+- Optional **adapters** for state (Redux Toolkit), auth (guest, REST-backend, or
+  Salesforce session exchange), and session continuity (Web Storage persistence/replay, cross-tab
+  sync via `BroadcastChannel`), plus documented interfaces for writing your own.
 - A **React** wrapper (hooks + headless render-prop components) with no bundled styling.
 - A **mock server** for local development against a faithful emulation of the real API, with no
   Salesforce org required.
@@ -28,7 +28,7 @@ The official docs describe the wire protocol but don't ship a client. This SDK p
 | [`@salesforce/chat-sdk-types`](packages/types)                                         | Wire-protocol TypeScript types for the API — requests, responses, SSE envelopes, discriminated unions for message/entry types. Zero runtime code.                                                                                                                  |
 | [`@salesforce/chat-sdk-core`](packages/core)                                           | The SDK itself: `ChatClient`, HTTP client, SSE transport (via `eventsource`, with self-owned reconnect/backoff), the `addEventListener` event registry, the domain-event middleware pipeline, and the `AuthAdapter`/`StateAdapter`/`MiddlewareAdapter` interfaces. |
 | [`@salesforce/chat-sdk-adapter-redux`](packages/adapter-redux)                         | A `StateAdapter` backed by a Redux Toolkit slice, plus `configureChatStore()` for the standalone case.                                                                                                                                                             |
-| [`@salesforce/chat-sdk-adapter-auth`](packages/adapter-auth)                           | Two `AuthAdapter` implementations: `createRestAuthAdapter` (delegates token minting to your own backend — production-appropriate) and `createDevAuthAdapter` (calls Salesforce's unauthenticated token endpoint directly from the client — dev/prototyping only).  |
+| [`@salesforce/chat-sdk-adapter-auth`](packages/adapter-auth)                           | `AuthAdapter` implementations: `createGuestAuthAdapter` (guest chats), `createRestAuthAdapter` (signed-in users, via your own backend), `createSessionAuthAdapter` (Salesforce session exchange), and `createDevAuthAdapter` (static tokens for local work).       |
 | [`@salesforce/chat-sdk-adapter-webstorage`](packages/adapter-webstorage)               | A `MiddlewareAdapter` that persists domain events to IndexedDB (or, optionally, `localStorage`/`sessionStorage`) and replays them to rehydrate state after a page reload.                                                                                          |
 | [`@salesforce/chat-sdk-adapter-broadcast-channel`](packages/adapter-broadcast-channel) | A `MiddlewareAdapter` that syncs domain events across same-origin tabs via `BroadcastChannel`, deduping events already applied by another tab.                                                                                                                     |
 | [`@salesforce/chat-sdk-adapter-primary-link`](packages/adapter-primary-link)           | `MessagePort` transport for core's primary/secondary mode: a secondary in another frame attaches to the primary client (origin-checked) and never receives the token.                                                                                              |
@@ -78,7 +78,7 @@ yarn workspace @salesforce/chat-sdk-example-react-client run dev
 
 ```ts
 import { ChatClient } from '@salesforce/chat-sdk-core';
-import { createDevAuthAdapter } from '@salesforce/chat-sdk-adapter-auth';
+import { createGuestAuthAdapter } from '@salesforce/chat-sdk-adapter-auth';
 
 const scrtUrl = 'https://<org>.my.salesforce-scrt.com';
 const orgId = '00Dxxxxxxxxxxxxxxx';
@@ -88,9 +88,9 @@ const client = new ChatClient({
   scrtUrl,
   orgId,
   esDeveloperName,
-  // dev-only — calls Salesforce's unauthenticated token endpoint directly from the client.
-  // See adapter-auth's README for the production-appropriate createRestAuthAdapter instead.
-  authAdapter: createDevAuthAdapter({ mode: 'unauthenticated', scrtUrl, orgId, esDeveloperName }),
+  // Guest chat — calls Salesforce's unauthenticated token endpoint directly from the client.
+  // See adapter-auth's README for createRestAuthAdapter to sign users in through your backend.
+  authAdapter: createGuestAuthAdapter({ scrtUrl, orgId, esDeveloperName }),
 });
 
 client.addEventListener('message', (event) => {
@@ -195,7 +195,7 @@ it) is the reference implementation, structurally identical for `conversation:cl
 
 For your own `AuthAdapter`, this means `revoke()` must actually make the _next_ `getAccessToken()`
 fetch a fresh token rather than replay the same (expired) cached one — see
-`@salesforce/chat-sdk-adapter-auth`'s `createRestAuthAdapter`/`createDevAuthAdapter` for that
+`@salesforce/chat-sdk-adapter-auth`'s `createRestAuthAdapter`/`createGuestAuthAdapter` for that
 pattern; a `staticToken`-mode dev adapter has no such story and will 401 forever once its one
 token expires.
 
@@ -321,7 +321,11 @@ behaves in production:
   coordinator's `claim()` (used by core's `ConversationLifecycleController`) avoids that with a
   short settle-and-reconcile window over `localStorage`: a tab that finds nothing stored writes its own candidate id,
   waits briefly, then re-reads storage so any tab that raced it converges on whichever id was
-  written last.
+  written last. An id supplied through the controller's `conversationId` option is just that tab's
+  candidate: a stored id wins without calling it, and if another tab's candidate is written last,
+  that one wins and a warning is logged. `conversation:started` (which puts the claimed id into
+  `ChatState.conversationId` from creation) is deliberately not relayed between tabs: each tab
+  announces its own claim.
 - **Cross-tab "end chat," explicit restart.** The mock server's scripted responder closes the
   conversation server-side (emitting `CloseConversation` over SSE) when the end user sends a
   message starting with "stop"/"goodbye"/etc. Since every tab shares one subject, every tab's own

@@ -55,9 +55,10 @@ type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
  * locally instead of relying on the global `BodyInit` name. */
 type RequestBody = string | FormData;
 
+/** Options for constructing an {@link HttpClient}. Only `scrtUrl` is required. */
 export interface HttpClientOptions {
   /**
-   * Salesforce Service Cloud Real-Time (SCRT2) host, e.g. `"xyz.my.salesforce-scrt.com"`. May be
+   * Messaging service host, e.g. `"xyz.my.salesforce-scrt.com"`. May be
    * given with or without a scheme; a bare host or an `https://`-prefixed one both normalize to
    * an `https://` base URL. An explicit `http://` prefix is preserved as-is instead (e.g. to
    * target a local plaintext dev/mock server) rather than being upgraded to `https://`.
@@ -108,7 +109,9 @@ export interface HttpClientOptions {
   /** Cross-cutting header hooks, applied to every request (all operations and raw `send`s) after
    * the request's own headers and before `Authorization` is set, and re-evaluated on every
    * attempt. Uniqueness of header names across providers is the caller's concern
-   * (`ChatClient` rejects clashes at construction). */
+   * (`ChatClient` rejects clashes at construction).
+   *
+   * @internal */
   requestHeaders?: readonly RequestHeaderProvider[];
 }
 
@@ -117,7 +120,7 @@ const DEFAULT_BASE_PATH = '/iamessage/api/v2';
 /**
  * Normalizes `scrtUrl` to an origin (scheme + host), preserving an explicit `http://` scheme (needed to talk to
  * a plaintext local dev/mock server) rather than unconditionally rebuilding with `https://`.
- * Defaults to `https://` only when the caller didn't specify a scheme at all — real SCRT2 hosts
+ * Defaults to `https://` only when the caller didn't specify a scheme at all — real service hosts
  * are always TLS, so this keeps the common case's doc comment ("may be given with or without a
  * scheme") true without silently breaking plain-HTTP targets.
  */
@@ -176,6 +179,17 @@ function notifyRetry(policy: ResolvedRetryPolicy, info: RetryInfo): void {
  * ({@link BASE_OPERATIONS}), optionally replaced per operation via `HttpClientOptions.operations`.
  * All of them run through the one request path (`send`), so auth, {@link ApiError} and
  * `onAuthError` behave identically regardless of which spec built the request.
+ *
+ * Every endpoint method rejects with {@link ApiError} for a non-2xx response, with
+ * {@link MissingAuthAdapterError} if the endpoint needs a token and the client has no
+ * `AuthAdapter`, and with {@link UnsupportedCapabilityError} if the operation is marked
+ * `'unsupported'`.
+ *
+ * @example
+ * ```ts
+ * const http = new HttpClient({ scrtUrl: 'xyz.my.salesforce-scrt.com', authAdapter });
+ * const { conversationEntries } = await http.listConversationEntries(conversationId);
+ * ```
  */
 export class HttpClient {
   private readonly origin: string;
@@ -192,6 +206,7 @@ export class HttpClient {
    * runs (single-flight); cleared once it settles. */
   private refreshInFlight: Promise<void> | undefined;
 
+  /** @param options - Host, auth, and behavior settings; see {@link HttpClientOptions}. */
   constructor(options: HttpClientOptions) {
     this.authErrorStatuses = resolveAuthErrorStatuses(options.authErrorStatuses);
     this.replayOnAuthError = options.replayOnAuthError ?? true;
@@ -209,13 +224,27 @@ export class HttpClient {
   // Shared request plumbing
   // ---------------------------------------------------------------------------
 
-  /** Whether `name` can be called (i.e. its active spec isn't `'unsupported'`). */
+  /**
+   * Whether `name` can be called, that is, its active spec isn't `'unsupported'`.
+   *
+   * @param name - The operation to check.
+   * @returns `true` if the operation can be called.
+   */
   supports(name: OperationName): boolean {
     return this.overrides[name] !== 'unsupported';
   }
 
-  /** Runs `name` with `request`: active spec -> shared request path -> spec's `parse` (or the
-   * default decoding). Rejects with {@link UnsupportedCapabilityError} if unsupported. */
+  /**
+   * Runs `name` with `request`: active spec -> shared request path -> spec's `parse` (or the
+   * default decoding).
+   *
+   * @param name - The operation to run.
+   * @param request - The request for that operation (see {@link OperationMap}).
+   * @param options.signal - Aborts the request and any retry wait.
+   * @returns The decoded response of the operation.
+   * @throws {@link UnsupportedCapabilityError} If the operation is marked `'unsupported'`.
+   * @throws {@link ApiError} If the response is not 2xx.
+   */
   async execute<K extends OperationName>(
     name: K,
     request: OperationMap[K]['request'],
@@ -236,9 +265,18 @@ export class HttpClient {
     return spec.parse ? spec.parse(response) : parseDefaultResponse(name, response);
   }
 
-  /** Runs a plugin-declared operation the way {@link execute} runs a core one: `spec.build` ->
+  /**
+   * Runs a plugin-declared operation the way {@link execute} runs a core one: `spec.build` ->
    * `send` (auth, retry, error mapping, header hooks) -> `spec.parse`. `name` is what header
-   * hooks see as the operation. */
+   * hooks see as the operation.
+   *
+   * @param name - Name of the operation, as header hooks see it.
+   * @param spec - How to build the request and parse the response.
+   * @param request - The request passed to `spec.build`.
+   * @param options.signal - Aborts the request and any retry wait.
+   * @returns The value `spec.parse` returns.
+   * @throws {@link ApiError} If the response is not 2xx.
+   */
   async run<Req, Res>(
     name: string,
     spec: PluginOperationSpec<Req, Res>,
@@ -263,6 +301,13 @@ export class HttpClient {
    * When `retry` is configured, transient statuses are re-sent per {@link RetryOptions} and only
    * the final failure is thrown; 401/403 are never retried that way.
    * `request.basePath` replaces the default API base path on the same host.
+   *
+   * @param request - The request to send.
+   * @returns The successful (2xx) `Response`.
+   * @throws {@link ApiError} If the response is not 2xx and was not recovered by a retry or a
+   *   token refresh.
+   * @throws {@link MissingAuthAdapterError} If the request needs a bearer token and the client
+   *   has no `AuthAdapter`.
    */
   async send(request: WireRequest): Promise<Response> {
     const first = await this.sendAttempts(request);
@@ -490,20 +535,45 @@ export class HttpClient {
   // Authorization
   // ---------------------------------------------------------------------------
 
+  /**
+   * Gets an access token for an authenticated user
+   * (`POST /authorization/authenticated/access-token`). Sent without a bearer token.
+   *
+   * @param request - The token request.
+   * @returns The access token response.
+   */
   authenticatedAccessToken(request: AuthenticatedAccessTokenRequest): Promise<AccessTokenResponse> {
     return this.execute('authenticatedAccessToken', request);
   }
 
+  /**
+   * Gets an access token for an unauthenticated user
+   * (`POST /authorization/unauthenticated/access-token`). Sent without a bearer token.
+   *
+   * @param request - The token request.
+   * @returns The access token response.
+   */
   unauthenticatedAccessToken(
     request: UnauthenticatedAccessTokenRequest,
   ): Promise<AccessTokenResponse> {
     return this.execute('unauthenticatedAccessToken', request);
   }
 
+  /**
+   * Revokes the current access token (`DELETE /authorization/authenticated/access-token`).
+   *
+   * @returns A promise that resolves when the token is revoked.
+   */
   revokeAccessToken(): Promise<void> {
     return this.execute('revokeAccessToken', undefined);
   }
 
+  /**
+   * Exchanges the current token for a continuation token
+   * (`GET /authorization/continuation-access-token`).
+   *
+   * @returns The continuation access token response.
+   */
   continuationAccessToken(): Promise<ContinuationAccessTokenResponse> {
     return this.execute('continuationAccessToken', undefined);
   }
@@ -512,10 +582,23 @@ export class HttpClient {
   // Conversation lifecycle
   // ---------------------------------------------------------------------------
 
+  /**
+   * Starts a conversation (`POST /conversation`).
+   *
+   * @param request - The conversation to create.
+   * @returns A promise that resolves when the service accepts the request.
+   */
   createConversation(request: CreateConversationRequest): Promise<void> {
     return this.execute('createConversation', request);
   }
 
+  /**
+   * Sends a typing indicator entry (`POST /conversation/{conversationId}/entry`).
+   *
+   * @param conversationId - The conversation to send it in.
+   * @param request - The typing indicator entry.
+   * @returns A promise that resolves when the service accepts the request.
+   */
   addTypingIndicator(
     conversationId: ConversationId,
     request: AddTypingIndicatorRequest,
@@ -523,7 +606,14 @@ export class HttpClient {
     return this.execute('addTypingIndicator', { conversationId, request });
   }
 
-  /** Body limit is documented as 8KB; not enforced pre-flight here, just noted. */
+  /**
+   * Sends a message (`POST /conversation/{conversationId}/message`). The documented body limit is
+   * 8KB; it is not enforced before the request is sent.
+   *
+   * @param conversationId - The conversation to send it in.
+   * @param request - The message to send.
+   * @returns The service's response, including the conversation entries it created.
+   */
   sendMessage(
     conversationId: ConversationId,
     request: SendMessageRequest,
@@ -531,8 +621,16 @@ export class HttpClient {
     return this.execute('sendMessage', { conversationId, request });
   }
 
-  /** `request` is sent as the JSON `messageEntry` part and `fileData` as the binary `fileData`
-   * part of a `multipart/form-data` body. */
+  /**
+   * Sends a file (`POST /conversation/{conversationId}/file`). `request` is sent as the JSON
+   * `messageEntry` part and `fileData` as the binary `fileData` part of a `multipart/form-data`
+   * body.
+   *
+   * @param conversationId - The conversation to send it in.
+   * @param request - The message entry that describes the file.
+   * @param fileData - The file content.
+   * @returns The service's response, including the conversation entries it created.
+   */
   sendFile(
     conversationId: ConversationId,
     request: SendFileRequest,
@@ -541,7 +639,14 @@ export class HttpClient {
     return this.execute('sendFile', { conversationId, request, fileData });
   }
 
-  /** `acks` is documented with a max of 25 items; not enforced pre-flight here, just noted. */
+  /**
+   * Acknowledges conversation entries (`POST /conversation/{conversationId}/acknowledge-entries`).
+   * The documented maximum for `acks` is 25 items; it is not enforced before the request is sent.
+   *
+   * @param conversationId - The conversation the entries belong to.
+   * @param request - The acknowledgements to send.
+   * @returns A promise that resolves when the service accepts the request.
+   */
   acknowledgeEntries(
     conversationId: ConversationId,
     request: AcknowledgeEntriesRequest,
@@ -549,22 +654,56 @@ export class HttpClient {
     return this.execute('acknowledgeEntries', { conversationId, request });
   }
 
+  /**
+   * Closes a conversation (`DELETE /conversation/{conversationId}`).
+   *
+   * @param conversationId - The conversation to close.
+   * @param query - The `esDeveloperName` of the deployment.
+   * @returns A promise that resolves when the conversation is closed.
+   */
   closeConversation(conversationId: ConversationId, query: EsDeveloperNameQuery): Promise<void> {
     return this.execute('closeConversation', { conversationId, query });
   }
 
+  /**
+   * Gets the routing status of a conversation (`GET /conversation/{conversationId}`).
+   *
+   * @param conversationId - The conversation to look up.
+   * @returns The routing status response.
+   */
   getRoutingStatus(conversationId: ConversationId): Promise<ConversationRoutingStatusResponse> {
     return this.execute('getRoutingStatus', { conversationId });
   }
 
+  /**
+   * Ends the messaging session of a conversation (`DELETE /conversation/{conversationId}/session`).
+   *
+   * @param conversationId - The conversation whose session to end.
+   * @param query - The `esDeveloperName` of the deployment.
+   * @returns A promise that resolves when the session is ended.
+   */
   endSession(conversationId: ConversationId, query: EsDeveloperNameQuery): Promise<void> {
     return this.execute('endSession', { conversationId, query });
   }
 
+  /**
+   * Lists conversations (`GET /conversation/list`).
+   *
+   * @param query - Optional filters.
+   * @returns The list response.
+   */
   listConversations(query: ListConversationsQuery = {}): Promise<ListConversationsResponse> {
     return this.execute('listConversations', { query });
   }
 
+  /**
+   * Lists the entries of a conversation (`GET /conversation/{conversationId}/entries`). An
+   * `entryTypeFilter` array is sent as a comma-joined string.
+   *
+   * @param conversationId - The conversation to read.
+   * @param query - Optional filters and paging.
+   * @returns The list response.
+   */
   listConversationEntries(
     conversationId: ConversationId,
     query: ListConversationEntriesQuery = {},
@@ -572,6 +711,13 @@ export class HttpClient {
     return this.execute('listConversationEntries', { conversationId, query });
   }
 
+  /**
+   * Downloads the transcript of a conversation (`GET /conversation/{conversationId}/transcript`).
+   *
+   * @param conversationId - The conversation to download.
+   * @param query - The `esDeveloperName` of the deployment.
+   * @returns The transcript as a `Blob`.
+   */
   getTranscript(conversationId: ConversationId, query: EsDeveloperNameQuery): Promise<Blob> {
     return this.execute('getTranscript', { conversationId, query });
   }
@@ -580,10 +726,21 @@ export class HttpClient {
   // Push notification device registration
   // ---------------------------------------------------------------------------
 
+  /**
+   * Registers a device for push notifications (`POST /notification-registration`).
+   *
+   * @param request - The device registration.
+   * @returns A promise that resolves when the service accepts the request.
+   */
   registerDevice(request: RegisterDeviceForPushNotificationsRequest): Promise<void> {
     return this.execute('registerDevice', request);
   }
 
+  /**
+   * Removes the push notification registration (`DELETE /notification-registration`).
+   *
+   * @returns A promise that resolves when the registration is removed.
+   */
   unregisterDevice(): Promise<void> {
     return this.execute('unregisterDevice', undefined);
   }

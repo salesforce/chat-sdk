@@ -146,6 +146,12 @@ const sequences: Record<string, DomainEvent[]> = {
     participants(['remove', 'a'], ['add', 'c']),
     participants(),
   ],
+  'conversation:started sets the id before any message and ignores repeats': [
+    { type: 'conversation:started', conversationId: 'conv-1' },
+    { type: 'conversation:started', conversationId: 'conv-1' },
+    message('a', 'hi', 'conv-1', 10),
+    { type: 'conversation:started', conversationId: 'conv-2' },
+  ],
   'conversation:closed': [message('a', 'hi'), closed, closed],
   'auth:sessionDiscarded resets the transcript': [
     message('a', 'hi'),

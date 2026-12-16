@@ -1,4 +1,4 @@
-import { createDevAuthAdapter } from '@salesforce/chat-sdk-adapter-auth';
+import { createGuestAuthAdapter } from '@salesforce/chat-sdk-adapter-auth';
 import { createBroadcastChannelCoordinator } from '@salesforce/chat-sdk-adapter-broadcast-channel';
 import { configureChatStore } from '@salesforce/chat-sdk-adapter-redux';
 import type { ChatStore, ReduxStateAdapter } from '@salesforce/chat-sdk-adapter-redux';
@@ -23,7 +23,7 @@ export interface ChatSetup {
   coordinator: InstanceCoordinator;
 }
 
-/** Storage key the dev auth token is cached under — shared across tabs so each tab's independent
+/** Storage key the guest token is cached under — shared across tabs so each tab's independent
  * SSE connection authenticates as the *same* participant subject, matching how real ECv2
  * (Salesforce's internal production client) stores its token in `localStorage` rather than
  * per-tab memory. Without this, two tabs would each mint their own anonymous subject and never
@@ -37,17 +37,18 @@ const APP_ID = 'example-react-client';
 
 /**
  * Seeds `getAccessToken()`'s cache from `localStorage` (so a reload resumes the same subject —
- * see `AUTH_TOKEN_STORAGE_KEY`'s doc comment) via `initialToken`, rather than `staticToken` mode.
- * `staticToken` mode has no refresh story at all: once that one token expires, every subsequent
- * request 401s forever with no recovery. `initialToken` mirrors exactly how the production-shaped
- * `createRestAuthAdapter` behaves — a token is cached indefinitely until something invalidates it
- * — so when `AuthRecoveryController` calls `revoke()` on an expired-token error, this adapter
- * genuinely refetches a fresh token instead of being stuck.
+ * see `AUTH_TOKEN_STORAGE_KEY`'s doc comment) via `initialToken`, and writes every new token back
+ * through `onTokenRefresh`, including one from a continuation, so the stored token never goes
+ * stale. When `AuthRecoveryController` calls `revoke()` on an expired-token error, the adapter
+ * genuinely refetches a fresh guest token instead of being stuck, and `onRevoke` drops the stored
+ * token so a reload cannot resume the abandoned guest.
+ *
+ * A deployment with reCAPTCHA enabled also needs `getCaptchaToken`, which should resolve to a fresh
+ * reCAPTCHA token on every call; the mock server does not require one, so this example omits it.
  */
 function createAuthAdapter(config: AppConfig): AuthAdapter {
   const cachedToken = localStorage.getItem(AUTH_TOKEN_STORAGE_KEY) ?? undefined;
-  return createDevAuthAdapter({
-    mode: 'unauthenticated',
+  return createGuestAuthAdapter({
     scrtUrl: config.scrtUrl,
     orgId: config.orgId,
     esDeveloperName: config.esDeveloperName,
@@ -55,15 +56,18 @@ function createAuthAdapter(config: AppConfig): AuthAdapter {
     // The mock server (like the live service) only streams tokens for capabilitiesVersion 65.
     capabilitiesVersion: '65',
     initialToken: cachedToken,
-    onAccessToken: (response) => {
-      localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, response.accessToken);
+    onTokenRefresh: (token) => {
+      localStorage.setItem(AUTH_TOKEN_STORAGE_KEY, token);
+    },
+    onRevoke: () => {
+      localStorage.removeItem(AUTH_TOKEN_STORAGE_KEY);
     },
   });
 }
 
 /**
  * Builds the client + Redux store/adapter this example wires together, mirroring
- * `examples/cli/src/index.ts`'s `createDevAuthAdapter` + `ChatClient` construction but
+ * `examples/cli/src/index.ts`'s `createGuestAuthAdapter` + `ChatClient` construction but
  * adding the Redux plumbing `adapter-redux`'s own docs call out as *not* automatic:
  * `stateAdapter` passed into `ChatClient` only becomes the source of truth for
  * `client.state` (what `@salesforce/chat-sdk-react`'s hooks read) — it still needs domain

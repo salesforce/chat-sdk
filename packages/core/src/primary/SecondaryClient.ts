@@ -13,6 +13,7 @@ import {
 
 type PublicApi<T> = { [K in keyof T]: T[K] };
 
+/** Options for constructing a {@link SecondaryClient}. */
 export interface SecondaryClientOptions {
   /** How long `connect()` waits for the primary to answer. Default 10000. */
   connectTimeoutMs?: number;
@@ -28,10 +29,24 @@ interface Pending {
  * events and forwards every operation to the primary (see `servePrimary`), so `messages.send` here
  * goes through the primary's send gate, plugins and transport. It cannot connect, authenticate or
  * open a voice session itself; ask the primary through {@link call}.
+ *
+ * `messages.cancel` is not available here and throws; abort a send by passing `signal` to
+ * `messages.send` or `messages.sendFile` instead, which rejects with a `SendGateError` with reason
+ * `aborted`.
+ *
+ * @example
+ * ```ts
+ * const secondary = new SecondaryClient(endpoint);
+ * await secondary.connect();
+ * await secondary.messages.send(conversationId, request);
+ * ```
  */
 export class SecondaryClient {
+  /** Conversation operations, run on the primary. Same methods as `ChatClient.conversations`. */
   readonly conversations: PublicApi<ConversationsFacade>;
+  /** Message operations, run on the primary. Same methods as `ChatClient.messages`. */
   readonly messages: PublicApi<MessagesFacade>;
+  /** Device operations, run on the primary. Same methods as `ChatClient.devices`. */
   readonly devices: PublicApi<DevicesFacade>;
 
   private readonly registry = new ListenerRegistry<SecondaryClient>(() => this);
@@ -45,6 +60,10 @@ export class SecondaryClient {
   private readonly topicListeners = new Map<string, Set<() => void>>();
   private onWelcome: ((state: ChatState) => void) | undefined;
 
+  /**
+   * @param endpoint - The secondary's end of the link to the primary.
+   * @param options - Timeout settings; see {@link SecondaryClientOptions}.
+   */
   constructor(
     private readonly endpoint: PrimaryEndpoint,
     private readonly options: SecondaryClientOptions = {},
@@ -94,8 +113,14 @@ export class SecondaryClient {
     };
   }
 
-  /** Resolves once the primary has answered with its current state. Rejects if it doesn't within
-   * `connectTimeoutMs`. This does not open any network connection. */
+  /**
+   * Sends the handshake and resolves once the primary has answered with its current state. This
+   * does not open any network connection.
+   *
+   * @returns A promise that resolves when the primary has answered.
+   * @throws Error If the primary does not answer within `connectTimeoutMs`, or if the link is
+   *   closed.
+   */
   connect(): Promise<void> {
     if (this.closed) {
       return Promise.reject(new Error('Primary link is closed.'));
@@ -115,8 +140,17 @@ export class SecondaryClient {
     });
   }
 
-  /** Runs an operation on the primary by name — the built-ins' own names, or one the primary
-   * registered through `servePrimary({ operations })`. */
+  /**
+   * Runs an operation on the primary by name — the built-ins' own names, or one the primary
+   * registered through `servePrimary({ operations })`.
+   *
+   * @param op - The operation name, for example `messages.send`.
+   * @param args - The arguments to pass to the operation. They must be structured-clone safe.
+   * @returns The operation's result.
+   * @throws Error If the link is closed, if the primary has no such
+   *   operation, or with the error the operation threw on the primary. An `ApiError` or a
+   *   `SendGateError` keeps its type.
+   */
   call(op: string, ...args: unknown[]): Promise<unknown> {
     if (this.closed) {
       return Promise.reject(new Error('Primary link is closed.'));
@@ -128,6 +162,13 @@ export class SecondaryClient {
     });
   }
 
+  /**
+   * Subscribes to the domain events that the primary dispatches.
+   *
+   * @param matchCriteria - Selects which events reach the listener.
+   * @param listener - Called with each matching event.
+   * @returns A function that removes the listener.
+   */
   addEventListener(matchCriteria: MatchCriteria, listener: Listener<SecondaryClient>): () => void {
     return this.registry.addEventListener(matchCriteria, listener);
   }
@@ -154,6 +195,8 @@ export class SecondaryClient {
     };
   }
 
+  /** The mirrored chat state, as a store usable with `useSyncExternalStore`. It starts as the
+   * initial state until `connect()` resolves. */
   get state(): {
     getSnapshot(): ChatState;
     subscribe(listener: (state: ChatState) => void): () => void;
@@ -169,7 +212,10 @@ export class SecondaryClient {
     };
   }
 
-  /** Closes the link; in-flight calls reject. Does not affect the primary or other secondaries. */
+  /**
+   * Closes the link. In-flight calls reject because the link is closed. Does not affect the
+   * primary or other secondaries. Safe to call more than once.
+   */
   dispose(): void {
     if (this.closed) {
       return;

@@ -1,6 +1,6 @@
 {
   "name": "@salesforce/chat-sdk-adapter-redux",
-  "version": "0.3.14",
+  "version": "0.4.0",
   "description": "Redux Toolkit-backed StateAdapter for Salesforce's public Enhanced Chat v2.0 (MIAW) messaging API.",
   "license": "MIT",
   "author": "Salesforce, Inc.",

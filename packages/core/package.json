@@ -1,6 +1,6 @@
 {
   "name": "@salesforce/chat-sdk-core",
-  "version": "0.3.14",
+  "version": "0.4.0",
   "description": "Transport-agnostic core SDK for Salesforce's public Enhanced Chat v2.0 (MIAW) messaging API: HTTP client, SSE transport, and event registry.",
   "license": "MIT",
   "author": "Salesforce, Inc.",

@@ -1,6 +1,6 @@
 {
   "name": "@salesforce/chat-sdk-adapter-broadcast-channel",
-  "version": "0.3.14",
+  "version": "0.4.0",
   "description": "MiddlewareAdapter for Salesforce's public Enhanced Chat v2.0 (MIAW) messaging API that syncs domain events across same-origin browser tabs via BroadcastChannel, dedupes events already applied by another tab, and offers a lightweight peer-presence check.",
   "license": "MIT",
   "author": "Salesforce, Inc.",

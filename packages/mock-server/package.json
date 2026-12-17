@@ -1,6 +1,6 @@
 {
   "name": "@salesforce/chat-sdk-mock-server",
-  "version": "0.3.14",
+  "version": "0.4.0",
   "description": "In-memory Express mock of Salesforce's Enhanced Chat v2.0 (MIAW) REST + SSE API, for local dev/testing of the SDK and example apps.",
   "license": "MIT",
   "author": "Salesforce, Inc.",

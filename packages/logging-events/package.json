@@ -1,6 +1,6 @@
 {
   "name": "@salesforce/chat-sdk-logging-events",
-  "version": "0.3.14",
+  "version": "0.4.0",
   "description": "Opt-in listener for Salesforce's public Enhanced Chat v2.0 (MIAW) SDK that maps domain events to structured Logger records, so event-derived logging can be swapped independently of the core Logger provider.",
   "license": "MIT",
   "author": "Salesforce, Inc.",

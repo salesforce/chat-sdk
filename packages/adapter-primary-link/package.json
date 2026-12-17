@@ -1,6 +1,6 @@
 {
   "name": "@salesforce/chat-sdk-adapter-primary-link",
-  "version": "0.3.14",
+  "version": "0.4.0",
   "description": "MessagePort transport for core's primary/secondary mode: a secondary in another frame (or window) attaches to the primary client after an origin-checked handshake, and never receives the access token.",
   "license": "MIT",
   "author": "Salesforce, Inc.",

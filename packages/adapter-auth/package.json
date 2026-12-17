@@ -1,6 +1,6 @@
 {
   "name": "@salesforce/chat-sdk-adapter-auth",
-  "version": "0.3.14",
+  "version": "0.4.0",
   "description": "AuthAdapter implementations for Salesforce's public Enhanced Chat v2.0 (MIAW) messaging API: production-ready adapters for guest chats and for tokens minted by the consumer's own backend, plus a dev-only static-token adapter for local prototyping.",
   "license": "MIT",
   "author": "Salesforce, Inc.",

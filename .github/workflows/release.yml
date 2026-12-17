@@ -58,11 +58,12 @@ jobs:
       - name: Version PR or publish
         uses: changesets/action@ae32849d5ba541f9ae29e40e22a623bc13562f51 # v2.1.2
         with:
-          version: yarn version-packages
-          publish: node scripts/publish.mjs
-          commit: 'chore: version packages'
-          title: 'chore: version packages'
+          version-script: yarn version-packages
+          publish-script: node scripts/publish.mjs
+          commit-message: 'chore: version packages'
+          pr-title: 'chore: version packages'
           # scripts/publish.mjs runs `changeset tag` and pushes the tags itself.
-          createGithubReleases: false
+          create-github-releases: false
+          push-git-tags: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

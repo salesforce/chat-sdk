@@ -108,6 +108,20 @@ function assertPublishable(pkg) {
   }
 }
 
+/**
+ * The packages release as one fixed-version group, and the release tag is derived from that one
+ * version. Check before the first `npm publish`: a mismatch found after publishing would leave
+ * mismatched versions on npm.
+ */
+function assertSharedVersion(packages) {
+  const versions = [...new Set(packages.map((pkg) => pkg.version))].sort();
+  if (versions.length > 1) {
+    throw new Error(
+      `Packages do not share one version (${versions.join(', ')}). Nothing was published.`,
+    );
+  }
+}
+
 /** Dependencies first. Ties keep manifest order, so the output is deterministic. */
 function topologicalOrder(packages) {
   const byName = new Map(packages.map((pkg) => [pkg.name, pkg]));
@@ -182,6 +196,7 @@ function main() {
 
   const packages = topologicalOrder(readManifest());
   packages.forEach(assertPublishable);
+  assertSharedVersion(packages);
   const distTag = resolveDistTag();
 
   console.log(

@@ -12,7 +12,9 @@
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
     "clean": "rm -rf dist",
-    "verify": "tsx src/verifyInstall.ts"
+    "verify": "tsx src/verifyInstall.ts",
+    "sync-root-version": "tsx src/syncRootVersion.ts",
+    "tag-release": "tsx src/tagRelease.ts"
   },
   "devDependencies": {
     "tar": "^8.1.8",

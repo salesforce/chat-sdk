@@ -3,12 +3,13 @@
 //
 //   node scripts/publish.mjs [--dry-run] [--skip-build] [--stage] [--tag <dist-tag>]
 //
-// By default each package goes out with `npm publish`, then the script tags the release.
+// By default each package goes out with `npm publish`, then the script creates one `v<version>` tag
+// for the whole release (the packages share a fixed version).
 //
 // --stage: optional. Send each package with `npm stage publish` instead of `npm publish`. A staged
 // version is a draft. It is not installable until a maintainer with publish access approves it with 2FA
 // (`npm stage approve <stage-id>`, or the "Staged Packages" tab on npmjs.com). Needs npm >= 11.15.0
-// and Node >= 22.14.0. In --stage mode this script does NOT run `changeset tag` and does NOT push
+// and Node >= 22.14.0. In --stage mode this script does NOT tag and does NOT push
 // tags, because nothing is released until approval. If a package does not exist on npm yet, npm
 // publishes a public `0.0.0-stage` placeholder and holds the real version.
 //
@@ -231,17 +232,23 @@ function main() {
         'List stage ids with `npm stage list`. A new package first shows a public `0.0.0-stage` placeholder.',
         '',
         'No git tags were created. After approval:',
-        '  1. Run `yarn changeset tag` and `git push origin --tags` from the released commit.',
+        '  1. From the released commit, run `yarn workspace @salesforce/chat-sdk-build-deliverables run tag-release`.',
         '  2. For direct publishing, run this script without --stage.',
       ].join('\n'),
     );
     return;
   }
 
-  // Tag only after every package is on npm. Re-runs tag nothing new and push nothing new.
+  // Tag only after every package is on npm, and only if this run published something. A re-run
+  // that finds everything already on npm would otherwise tag whatever commit it happens to run on.
+  if (published === 0) {
+    console.log('Nothing was published, so no release tag was created.');
+    return;
+  }
   console.log('Tagging release...');
-  run('yarn', ['changeset', 'tag'], { stdio: 'inherit' });
-  run('git', ['push', 'origin', '--tags'], { stdio: 'inherit' });
+  run('yarn', ['workspace', '@salesforce/chat-sdk-build-deliverables', 'run', 'tag-release'], {
+    stdio: 'inherit',
+  });
 }
 
 try {

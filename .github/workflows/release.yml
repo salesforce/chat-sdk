@@ -62,7 +62,7 @@ jobs:
           publish-script: node scripts/publish.mjs
           commit-message: 'chore: version packages'
           pr-title: 'chore: version packages'
-          # scripts/publish.mjs runs `changeset tag` and pushes the tags itself.
+          # scripts/publish.mjs creates and pushes the single v<version> release tag itself.
           create-github-releases: false
           push-git-tags: false
         env:

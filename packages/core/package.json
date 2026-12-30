@@ -48,7 +48,7 @@
   },
   "dependencies": {
     "@salesforce/chat-sdk-types": "workspace:^",
-    "eventsource": "5.1.7"
+    "eventsource": "5.1.9"
   },
   "devDependencies": {
     "@salesforce/chat-sdk-mock-server": "workspace:^",

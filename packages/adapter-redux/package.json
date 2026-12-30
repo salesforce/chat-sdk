@@ -47,7 +47,7 @@
     "clean": "rm -rf dist"
   },
   "dependencies": {
-    "@reduxjs/toolkit": "^2.16.0",
+    "@reduxjs/toolkit": "^2.17.0",
     "@salesforce/chat-sdk-core": "workspace:^",
     "@salesforce/chat-sdk-types": "workspace:^"
   },

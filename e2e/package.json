@@ -10,7 +10,7 @@
     "typecheck": "tsc --noEmit -p tsconfig.json"
   },
   "devDependencies": {
-    "@playwright/test": "^1.66.0",
+    "@playwright/test": "^1.66.1",
     "@salesforce/chat-sdk-mock-server": "workspace:^",
     "typescript": "^5.6.0"
   }
